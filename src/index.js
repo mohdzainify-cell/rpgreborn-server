@@ -99,6 +99,28 @@ export class ArenaRoom {
     }
   }
 
+  buildPlayerPayload(meta, now) {
+    return {
+      id: meta.clientId,
+      username: meta.username,
+      x: Math.round(meta.x),
+      y: Math.round(meta.y),
+      vx: meta.vx,
+      vy: meta.vy,
+      hp: meta.hp,
+      maxHp: meta.maxHp,
+      facing: meta.facing,
+      classId: meta.classId,
+      walkPhase: meta.walkPhase,
+      aimAngle: meta.aimAngle,
+      useAimAngle: meta.useAimAngle,
+      swingTimer: meta.swingTimer,
+      block: meta.block,
+      spawnProtected: now - meta.joinedAt < SPAWN_SHIELD_MS,
+      t: now,
+    };
+  }
+
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
@@ -124,7 +146,6 @@ export class ArenaRoom {
     const [client, server] = Object.values(pair);
     server.accept();
 
-    // Enforce single active device per account; close previous socket if this session takes over
     const existingSocket = this.accountSockets.get(accountId);
     if (existingSocket && existingSocket !== server) {
       try {
@@ -144,6 +165,17 @@ export class ArenaRoom {
       joinedAt: nowInit,
       x: 200,
       y: 256,
+      vx: 0,
+      vy: 0,
+      hp: 100,
+      maxHp: 100,
+      facing: "right",
+      classId: "basic_swordsman",
+      walkPhase: 0,
+      aimAngle: 0,
+      useAimAngle: false,
+      swingTimer: 0,
+      block: false,
       lastMoveAt: nowInit,
       windowStart: nowInit,
       msgCount: 0,
@@ -153,17 +185,10 @@ export class ArenaRoom {
     this.sessions.set(server, meta);
     this.accountSockets.set(accountId, server);
 
-    // Send current roster to the joining client
     const snapshot = [];
     for (const m of this.sessions.values()) {
       if (m.clientId !== clientId) {
-        snapshot.push({
-          id: m.clientId,
-          username: m.username,
-          x: m.x,
-          y: m.y,
-          spawnProtected: nowInit - m.joinedAt < SPAWN_SHIELD_MS,
-        });
+        snapshot.push(this.buildPlayerPayload(m, nowInit));
       }
     }
     server.send(JSON.stringify({ type: "snapshot", players: snapshot }));
@@ -211,28 +236,22 @@ export class ArenaRoom {
           meta.x = Math.max(ARENA_BOUNDS.minX, Math.min(ARENA_BOUNDS.maxX, meta.x + Math.cos(angle) * maxStep));
           meta.y = Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, meta.y + Math.sin(angle) * maxStep));
         }
+
         meta.lastMoveAt = now;
         meta.username = String(msg.username || meta.username).trim().slice(0, 20) || meta.username;
+        meta.vx = Number(msg.vx) || 0;
+        meta.vy = Number(msg.vy) || 0;
+        meta.hp = Number(msg.hp) || 100;
+        meta.maxHp = Number(msg.maxHp) || 100;
+        meta.facing = String(msg.facing || "right").slice(0, 10);
+        meta.classId = String(msg.classId || "basic_swordsman").slice(0, 24);
+        meta.walkPhase = Number(msg.walkPhase) || 0;
+        meta.aimAngle = Number(msg.aimAngle) || 0;
+        meta.useAimAngle = Boolean(msg.useAimAngle);
+        meta.swingTimer = Number(msg.swingTimer) || 0;
+        meta.block = Boolean(msg.block);
 
-        this.broadcast({
-          type: "state",
-          id: meta.clientId,
-          username: meta.username,
-          x: Math.round(meta.x),
-          y: Math.round(meta.y),
-          vx: Number(msg.vx) || 0,
-          vy: Number(msg.vy) || 0,
-          hp: Number(msg.hp) || 100,
-          maxHp: Number(msg.maxHp) || 100,
-          facing: String(msg.facing || "right").slice(0, 10),
-          classId: String(msg.classId || "basic_swordsman").slice(0, 24),
-          walkPhase: Number(msg.walkPhase) || 0,
-          aimAngle: Number(msg.aimAngle) || 0,
-          swingTimer: Number(msg.swingTimer) || 0,
-          block: Boolean(msg.block),
-          spawnProtected: shieldedSelf,
-          t: now,
-        }, server);
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
         return;
       }
 
