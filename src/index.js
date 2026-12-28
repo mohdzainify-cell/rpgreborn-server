@@ -91,7 +91,9 @@ const ITEM_DEFS = {
   wooden_bow: { type: "weapon", classReq: "archer" },
   reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop" },
   shredder_bow: { type: "weapon", classReq: "archer", price: 45, shop: "weapon_shop", pierceCount: 1 },
-  oak_staff: { type: "weapon", classReq: "wizard" },
+  oak_staff: { type: "weapon", classReq: "wizard", element: "arcane" },
+  ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop" },
+  tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop" },
   swordsman_leather: { type: "armor", classReq: "basic_swordsman" },
   archer_leather: { type: "armor", classReq: "archer" },
   apprentice_robe: { type: "armor", classReq: "wizard" },
@@ -467,7 +469,7 @@ export default {
       const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
-    return new Response("rpgreborn world worker v6 ok", { status: 200 });
+    return new Response("rpgreborn world worker v7 ok", { status: 200 });
   },
 };
 
@@ -909,7 +911,7 @@ export class ArenaRoom {
       let alive = 0;
       const byType = { slime_E: 0, slime_D: 0, spider_E: 0 };
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v6", worldSize: `${WORLD_W}x${WORLD_H}`, todayIST: getTodayIST(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v7", worldSize: `${WORLD_W}x${WORLD_H}`, todayIST: getTodayIST(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48);
@@ -954,7 +956,7 @@ export class ArenaRoom {
 
     const playersSnap = [];
     for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v6", todayIST: getTodayIST(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v7", todayIST: getTodayIST(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     if (pendingDeath) {
       this.sendInvSync(server, meta);
@@ -1250,8 +1252,10 @@ export class ArenaRoom {
 
       if (msg.type === "projectile") {
         if (meta.isDead || shieldedSelf || meta.block || selfInSafeZone || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
+        const allowedKinds = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt"]);
+        const kind = allowedKinds.has(msg.kind) ? msg.kind : "arrow";
         this.broadcast({
-          type: "projectile", ownerId: meta.clientId, kind: msg.kind === "arcane_bolt" ? "arcane_bolt" : "arrow",
+          type: "projectile", ownerId: meta.clientId, kind,
           x: Number(msg.x) || meta.x, y: Number(msg.y) || meta.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0,
           angle: Number(msg.angle) || 0, damage: Math.max(0, Math.min(25, Number(msg.damage) || 3)),
           damageType: msg.damageType === "magical" ? "magical" : "physical",
