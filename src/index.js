@@ -19,8 +19,9 @@ const MAX_BAG_ITEMS = 24;
 const HOTBAR_SLOTS = 5;
 const POTION_MAX_STACK = 3;
 const POTION_HEAL_AMOUNT = 25;
-const WIZARD_UNLOCK_LEVEL = 10;
+const WIZARD_UNLOCK_LEVEL = 5;
 const WIZARD_UNLOCK_COINS = 100;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 const WORLD_W = 4200;
 const WORLD_H = 2700;
@@ -73,12 +74,12 @@ const SOLID_OBSTACLES = [
   { x: 3326, y: 690, w: 26, h: 12 },
 ];
 
-// 4 guaranteed E-tier Slime spawns outside the 4 town gates (160 px clear of Safe Zone border)
+// 4 guaranteed E-tier Slime spawns outside the 4 town gates
 const GATE_SLIME_SPOTS = [
-  { x: 2740, y: 1355 }, // East Gate
-  { x: 1460, y: 1350 }, // West Gate
-  { x: 2100, y: 920 },  // North Gate
-  { x: 2100, y: 1780 }, // South Gate
+  { x: 2740, y: 1355 },
+  { x: 1460, y: 1350 },
+  { x: 2100, y: 920 },
+  { x: 2100, y: 1780 },
 ];
 
 const CLASSES = {
@@ -198,6 +199,20 @@ const QUEST_DEFS = {
   },
 };
 
+function getTodayIST(nowMs = Date.now()) {
+  return new Date(nowMs + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function ensureQuestDay(meta, now = Date.now()) {
+  const today = getTodayIST(now);
+  if (meta.completedDayIST !== today) {
+    meta.completedDayIST = today;
+    meta.completedQuests = [];
+    return true;
+  }
+  return false;
+}
+
 function ceilCoins(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return 0;
@@ -269,9 +284,10 @@ function circleHitsObstacle(cx, cy, radius) {
   return false;
 }
 
-function sanitizeQuestState(rawQuest, rawCompleted) {
+function sanitizeQuestState(rawQuest, rawCompleted, rawDay, now = Date.now()) {
+  const today = getTodayIST(now);
   const completed = [];
-  if (Array.isArray(rawCompleted)) {
+  if (rawDay === today && Array.isArray(rawCompleted)) {
     for (const qId of rawCompleted) {
       if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
     }
@@ -280,9 +296,11 @@ function sanitizeQuestState(rawQuest, rawCompleted) {
   if (rawQuest && typeof rawQuest.id === "string" && QUEST_DEFS[rawQuest.id]) {
     const def = QUEST_DEFS[rawQuest.id];
     const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
-    active = { id: def.id, progress };
+    if (!completed.includes(def.id)) {
+      active = { id: def.id, progress };
+    }
   }
-  return { activeQuest: active, completedQuests: completed };
+  return { activeQuest: active, completedQuests: completed, completedDayIST: today };
 }
 
 function makeStarter(classId, seqFn) {
@@ -419,6 +437,35 @@ function getEquippedItemId(meta, slot) {
   return def && def.type === slot && def.classReq === meta.classId ? it.itemId : null;
 }
 
+// Re-equips existing owned weapon/armor first; only creates starter gear if player has none
+function ensureClassStarterPresent(meta, seqFn) {
+  const cls = CLASSES[meta.classId] || CLASSES.basic_swordsman;
+  let hasWeapon = false;
+  let hasArmor = false;
+  for (const it of meta.inventory) {
+    const def = ITEM_DEFS[it.itemId];
+    if (!def || def.classReq !== meta.classId) continue;
+    if (def.type === "weapon") {
+      hasWeapon = true;
+      if (!meta.equipped.weapon) meta.equipped.weapon = it.uid;
+    }
+    if (def.type === "armor") {
+      hasArmor = true;
+      if (!meta.equipped.armor) meta.equipped.armor = it.uid;
+    }
+  }
+  if (!hasWeapon && meta.inventory.length < MAX_BAG_ITEMS) {
+    const uid = `itm_${Date.now().toString(36)}_${seqFn()}`;
+    meta.inventory.push({ uid, itemId: cls.starterWeapon, starter: true, qty: 1 });
+    meta.equipped.weapon = uid;
+  }
+  if (!hasArmor && meta.inventory.length < MAX_BAG_ITEMS) {
+    const uid = `itm_${Date.now().toString(36)}_${seqFn()}`;
+    meta.inventory.push({ uid, itemId: cls.starterArmor, starter: true, qty: 1 });
+    meta.equipped.armor = uid;
+  }
+}
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -469,7 +516,7 @@ export default {
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
 
-    return new Response("rpgreborn world worker v4 ok", { status: 200 });
+    return new Response("rpgreborn world worker v5 ok", { status: 200 });
   },
 };
 
@@ -484,6 +531,7 @@ export class ArenaRoom {
     this.items = new Map();
     this.tickTimer = null;
     this.lastTickAt = Date.now();
+    this.lastQuestDayIST = getTodayIST();
     this.seq = 1;
     this.initMobs();
   }
@@ -492,66 +540,88 @@ export class ArenaRoom {
     return this.seq++;
   }
 
-  pickWildernessSpot(typeKey, prevSide = -1, fixedSpot = null) {
+  pickWildernessSpot(typeKey, forcedSide = -1, fixedSpot = null) {
     const cfg = MOB_TYPES[typeKey] || MOB_TYPES.slime_E;
     if (
       fixedSpot &&
       distanceOutsideSafeZone(fixedSpot.x, fixedSpot.y) >= cfg.minSafeZoneDist &&
       !circleHitsObstacle(fixedSpot.x, fixedSpot.y, cfg.radius + 8)
     ) {
-      return { x: fixedSpot.x, y: fixedSpot.y, side: prevSide >= 0 ? prevSide : 0 };
+      return { x: fixedSpot.x, y: fixedSpot.y, side: forcedSide >= 0 ? forcedSide : 0 };
     }
 
+    // Tightened Deep Wilds band so spiders reliably spawn across all 4 approaches
     const bands = {
-      slime_E: { min: 110, max: 360 },
-      slime_D: { min: 340, max: 660 },
-      spider_E: { min: 650, max: 1450 },
+      slime_E: { min: 90, max: 240 },
+      slime_D: { min: 220, max: 460 },
+      spider_E: { min: 440, max: 940 },
     };
     const band = bands[typeKey] || bands.slime_E;
-    const sides = [0, 1, 2, 3].filter((s) => s !== prevSide);
-    const chosenSide = sides[Math.floor(Math.random() * sides.length)];
+    const preferredSide = forcedSide >= 0 ? forcedSide : Math.floor(Math.random() * 4);
 
-    for (let t = 0; t < 100; t += 1) {
-      const side = t < 60 ? chosenSide : Math.floor(Math.random() * 4);
+    for (let t = 0; t < 120; t += 1) {
+      const side = t < 80 ? preferredSide : Math.floor(Math.random() * 4);
+      const padAlongRoad = t < 60 ? 220 : 1000;
       let x = 0;
       let y = 0;
 
       if (side === 0) {
-        x = 90 + Math.random() * (SAFE_ZONE.x - 140);
-        y = 90 + Math.random() * (WORLD_H - 180);
+        const minX = Math.max(90, SAFE_ZONE.x - band.max);
+        const maxX = Math.max(minX + 10, SAFE_ZONE.x - band.min);
+        x = minX + Math.random() * (maxX - minX);
+        const minY = Math.max(90, SAFE_ZONE.y - padAlongRoad);
+        const maxY = Math.min(WORLD_H - 90, SAFE_ZONE.y + SAFE_ZONE.h + padAlongRoad);
+        y = minY + Math.random() * (maxY - minY);
       } else if (side === 1) {
-        x = SAFE_ZONE.x + SAFE_ZONE.w + 50 + Math.random() * (WORLD_W - (SAFE_ZONE.x + SAFE_ZONE.w) - 140);
-        y = 90 + Math.random() * (WORLD_H - 180);
+        const minX = Math.min(WORLD_W - 100, SAFE_ZONE.x + SAFE_ZONE.w + band.min);
+        const maxX = Math.min(WORLD_W - 90, SAFE_ZONE.x + SAFE_ZONE.w + band.max);
+        x = minX + Math.random() * Math.max(10, maxX - minX);
+        const minY = Math.max(90, SAFE_ZONE.y - padAlongRoad);
+        const maxY = Math.min(WORLD_H - 90, SAFE_ZONE.y + SAFE_ZONE.h + padAlongRoad);
+        y = minY + Math.random() * (maxY - minY);
       } else if (side === 2) {
-        x = 90 + Math.random() * (WORLD_W - 180);
-        y = 90 + Math.random() * (SAFE_ZONE.y - 140);
+        const minY = Math.max(90, SAFE_ZONE.y - band.max);
+        const maxY = Math.max(minY + 10, SAFE_ZONE.y - band.min);
+        y = minY + Math.random() * (maxY - minY);
+        const minX = Math.max(90, SAFE_ZONE.x - padAlongRoad);
+        const maxX = Math.min(WORLD_W - 90, SAFE_ZONE.x + SAFE_ZONE.w + padAlongRoad);
+        x = minX + Math.random() * (maxX - minX);
       } else {
-        x = 90 + Math.random() * (WORLD_W - 180);
-        y = SAFE_ZONE.y + SAFE_ZONE.h + 50 + Math.random() * (WORLD_H - (SAFE_ZONE.y + SAFE_ZONE.h) - 140);
+        const minY = Math.min(WORLD_H - 100, SAFE_ZONE.y + SAFE_ZONE.h + band.min);
+        const maxY = Math.min(WORLD_H - 90, SAFE_ZONE.y + SAFE_ZONE.h + band.max);
+        y = minY + Math.random() * Math.max(10, maxY - minY);
+        const minX = Math.max(90, SAFE_ZONE.x - padAlongRoad);
+        const maxX = Math.min(WORLD_W - 90, SAFE_ZONE.x + SAFE_ZONE.w + padAlongRoad);
+        x = minX + Math.random() * (maxX - minX);
       }
 
       const dOut = distanceOutsideSafeZone(x, y);
-      if (dOut < band.min || dOut > band.max) continue;
-      if (dOut < cfg.minSafeZoneDist + 20) continue;
+      if (dOut < cfg.minSafeZoneDist + 16 || dOut > band.max + 120) continue;
       if (circleHitsObstacle(x, y, cfg.radius + 8)) continue;
       return { x, y, side };
     }
 
-    // Outer deep-corner fallbacks (guaranteed far from Safe Town)
-    const fallbacks = [
-      { x: 320, y: 320, side: 0 },
-      { x: WORLD_W - 320, y: 320, side: 1 },
-      { x: 320, y: WORLD_H - 320, side: 2 },
-      { x: WORLD_W - 320, y: WORLD_H - 320, side: 3 },
-    ];
-    return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+    const fallbacks =
+      typeKey === "spider_E"
+        ? [
+            { x: 960, y: TOWN_CENTER.y, side: 0 },
+            { x: 3240, y: TOWN_CENTER.y, side: 1 },
+            { x: TOWN_CENTER.x, y: 460, side: 2 },
+            { x: TOWN_CENTER.x, y: 2240, side: 3 },
+          ]
+        : [
+            { x: 1260, y: TOWN_CENTER.y, side: 0 },
+            { x: 2940, y: TOWN_CENTER.y, side: 1 },
+            { x: TOWN_CENTER.x, y: 760, side: 2 },
+            { x: TOWN_CENTER.x, y: 1940, side: 3 },
+          ];
+    return fallbacks[preferredSide % fallbacks.length];
   }
 
   initMobs() {
     this.mobs.clear();
     const now = Date.now();
 
-    // 4 guaranteed E-tier Slimes outside the 4 town gates
     GATE_SLIME_SPOTS.forEach((spot, i) => {
       const cfg = MOB_TYPES.slime_E;
       const id = `slime_E_gate_${i + 1}`;
@@ -581,16 +651,16 @@ export class ArenaRoom {
       });
     });
 
-    // Lower-density wilderness roster across 4200x2700 (18 mobs total)
+    // 4 roaming E-slimes + 5 D-slimes + 8 E-spiders (2 forced per side) = 21 mobs total
     const roster = [
-      ...Array.from({ length: 4 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
-      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
-      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
+      ...Array.from({ length: 4 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1, side: i % 4 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1, side: i % 4 })),
+      ...Array.from({ length: 8 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1, side: i % 4 })),
     ];
 
     for (const r of roster) {
       const cfg = MOB_TYPES[r.typeKey];
-      const spot = this.pickWildernessSpot(r.typeKey, -1, null);
+      const spot = this.pickWildernessSpot(r.typeKey, r.side, null);
       const id = `${r.typeKey}_${r.idx}`;
       this.mobs.set(id, {
         id,
@@ -678,6 +748,7 @@ export class ArenaRoom {
           type: "quest_sync",
           activeQuest: meta.activeQuest,
           completedQuests: meta.completedQuests,
+          completedDayIST: meta.completedDayIST,
         })
       );
     } catch {}
@@ -821,11 +892,24 @@ export class ArenaRoom {
     }
   }
 
+  // On death: keep weapons & armor (prevents duplicate bag fill-up); drop only potions + 25% coins
   resolvePlayerDeath(meta, sock, killerId, now) {
     const px = meta.x + 16;
     const py = meta.y + 24;
+    const wasWizard = meta.classId === "wizard";
+
+    const keptInventory = [];
     for (const entry of meta.inventory) {
-      this.spawnDroppedItem(px, py, entry, "", 0);
+      const def = ITEM_DEFS[entry.itemId];
+      if (!def) continue;
+      if (def.type === "consumable") {
+        this.spawnDroppedItem(px, py, entry, "", 0);
+      } else if (wasWizard && entry.starter && def.classReq === "wizard") {
+        // Drop nothing; simply clear locked Wizard starter gear on reset
+        continue;
+      } else {
+        keptInventory.push(entry);
+      }
     }
 
     const prevCoins = ceilCoins(meta.coins);
@@ -841,7 +925,6 @@ export class ArenaRoom {
 
     this.distributeKillXp(meta, killerId, rewardPool, now);
 
-    const wasWizard = meta.classId === "wizard";
     meta.wizardUnlocked = false;
     if (wasWizard) meta.classId = "basic_swordsman";
 
@@ -855,9 +938,11 @@ export class ArenaRoom {
     meta.level = keptProg.level;
     meta.xp = keptProg.xp;
     meta.coins = keptCoins;
-    meta.inventory = [];
-    meta.equipped = { weapon: null, armor: null };
-    meta.hotbar = Array(HOTBAR_SLOTS).fill(null);
+
+    const cleanAfter = sanitizeInventory(keptInventory, meta.equipped, meta.hotbar, meta.classId);
+    meta.inventory = cleanAfter.inventory;
+    meta.equipped = cleanAfter.equipped;
+    meta.hotbar = cleanAfter.hotbar;
     meta.damageLog.clear();
 
     if (sock) {
@@ -886,6 +971,10 @@ export class ArenaRoom {
       keptXp: keptProg.xp,
       keptCoins,
       droppedCoins,
+      keptInventory: meta.inventory,
+      keptEquipped: meta.equipped,
+      keptHotbar: meta.hotbar,
+      keptClassId: meta.classId,
       resetToStarterPick: wasWizard,
     };
   }
@@ -953,6 +1042,17 @@ export class ArenaRoom {
     const dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
 
+    // Live midnight IST rollover for daily quests
+    const todayIST = getTodayIST(now);
+    if (this.lastQuestDayIST !== todayIST) {
+      this.lastQuestDayIST = todayIST;
+      for (const [sock, pm] of this.sessions.entries()) {
+        if (ensureQuestDay(pm, now)) {
+          this.sendQuestSync(sock, pm);
+        }
+      }
+    }
+
     // Safe Zone Healing: 10% max HP per second
     for (const [sock, pm] of this.sessions.entries()) {
       if (pm.isDead) continue;
@@ -1007,7 +1107,6 @@ export class ArenaRoom {
         }
       }
 
-      // Hard leash safeguard: eject any mob that ever drifts inside its Safe Zone buffer
       if (distanceOutsideSafeZone(m.x, m.y) < minTownDist) {
         const pushed = pushPointOutOfSafeZone(m.x, m.y, minTownDist + 16);
         m.x = pushed.x;
@@ -1026,7 +1125,6 @@ export class ArenaRoom {
         }
       }
 
-      // Target closest alive player who is outside Safe Zone and outside this mob's town leash
       let tSock = null;
       let tMeta = null;
       let best = cfg.aggroRadius;
@@ -1049,7 +1147,6 @@ export class ArenaRoom {
         const dy = tMeta.y + 20 - m.y;
         const dist = Math.hypot(dx, dy);
 
-        // Nerfed short-range spider web trap (88 px range, 60s cooldown, 10 dmg to break)
         if (
           cfg.canWeb &&
           dist <= SPIDER_WEB_RANGE &&
@@ -1192,13 +1289,21 @@ export class ArenaRoom {
     if (url.pathname === "/status") {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0;
-      for (const m of this.mobs.values()) if (m.alive) alive += 1;
+      const byType = { slime_E: 0, slime_D: 0, spider_E: 0 };
+      for (const m of this.mobs.values()) {
+        if (m.alive) {
+          alive += 1;
+          byType[m.typeKey] = (byType[m.typeKey] || 0) + 1;
+        }
+      }
       return jsonResponse({
         ok: true,
-        version: "v4",
+        version: "v5",
         worldSize: `${WORLD_W}x${WORLD_H}`,
+        todayIST: getTodayIST(),
         totalMobs: this.mobs.size,
         aliveMobs: alive,
+        byType,
         players: this.sessions.size,
       });
     }
@@ -1247,11 +1352,12 @@ export class ArenaRoom {
       xp: pendingDeath ? pendingDeath.keptXp || 0 : 0,
       coins: pendingDeath ? ceilCoins(pendingDeath.keptCoins) : 0,
       wizardUnlocked: false,
-      inventory: [],
-      equipped: { weapon: null, armor: null },
-      hotbar: Array(HOTBAR_SLOTS).fill(null),
+      inventory: pendingDeath?.keptInventory || [],
+      equipped: pendingDeath?.keptEquipped || { weapon: null, armor: null },
+      hotbar: pendingDeath?.keptHotbar || Array(HOTBAR_SLOTS).fill(null),
       activeQuest: null,
       completedQuests: [],
+      completedDayIST: getTodayIST(nowInit),
       syncedOnce: false,
       isDead: Boolean(pendingDeath),
       webHp: 0,
@@ -1262,7 +1368,7 @@ export class ArenaRoom {
       lastAttackerAt: 0,
       damageLog: new Map(),
       facing: "right",
-      classId: "basic_swordsman",
+      classId: pendingDeath?.keptClassId || "basic_swordsman",
       walkPhase: 0,
       aimAngle: 0,
       useAimAngle: false,
@@ -1287,7 +1393,8 @@ export class ArenaRoom {
     server.send(
       JSON.stringify({
         type: "snapshot",
-        serverVersion: "v4",
+        serverVersion: "v5",
+        todayIST: getTodayIST(nowInit),
         mobCount: this.mobs.size,
         players: playersSnap,
         mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
@@ -1297,6 +1404,7 @@ export class ArenaRoom {
     );
 
     if (pendingDeath) {
+      this.sendInvSync(server, meta);
       server.send(
         JSON.stringify({
           type: "combat_log_death",
@@ -1306,6 +1414,9 @@ export class ArenaRoom {
           keptXp: pendingDeath.keptXp || 0,
           keptCoins: ceilCoins(pendingDeath.keptCoins),
           droppedCoins: ceilCoins(pendingDeath.droppedCoins),
+          inventory: meta.inventory,
+          equipped: meta.equipped,
+          hotbar: meta.hotbar,
           killerName: pendingDeath.killerName || "PvP/Combat",
           resetToStarterPick: Boolean(pendingDeath.resetToStarterPick),
         })
@@ -1351,9 +1462,10 @@ export class ArenaRoom {
         meta.inventory = clean.inventory;
         meta.equipped = clean.equipped;
         meta.hotbar = clean.hotbar;
-        const qClean = sanitizeQuestState(msg.activeQuest, msg.completedQuests);
+        const qClean = sanitizeQuestState(msg.activeQuest, msg.completedQuests, msg.completedDayIST, now);
         meta.activeQuest = qClean.activeQuest;
         meta.completedQuests = qClean.completedQuests;
+        meta.completedDayIST = qClean.completedDayIST;
         this.sendInvSync(server, meta);
         this.sendQuestSync(server, meta);
         return;
@@ -1365,10 +1477,22 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Speak to the Quest Master in Town." }));
           return;
         }
+        ensureQuestDay(meta, now);
         const questId = String(msg.questId || "");
         const def = QUEST_DEFS[questId];
         if (!def) {
           server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Unknown quest." }));
+          return;
+        }
+        if (meta.completedQuests.includes(def.id)) {
+          this.sendQuestSync(server, meta);
+          server.send(
+            JSON.stringify({
+              type: "quest_result",
+              ok: false,
+              message: "Already completed today! Refreshes at 12:00 AM IST.",
+            })
+          );
           return;
         }
         if (meta.activeQuest) {
@@ -1395,6 +1519,7 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Return to the Quest Master in Town." }));
           return;
         }
+        ensureQuestDay(meta, now);
         if (!meta.activeQuest) {
           server.send(JSON.stringify({ type: "quest_result", ok: false, message: "No active quest to claim." }));
           return;
@@ -1404,11 +1529,16 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Quest objectives not finished yet." }));
           return;
         }
+        if (meta.completedQuests.includes(def.id)) {
+          meta.activeQuest = null;
+          this.sendQuestSync(server, meta);
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already claimed today! Refreshes at 12:00 AM IST." }));
+          return;
+        }
         meta.coins = ceilCoins(meta.coins + def.coinReward);
         this.grantXpToMeta(meta, def.xpReward);
-        if (!meta.completedQuests.includes(def.id)) {
-          meta.completedQuests.push(def.id);
-        }
+        meta.completedQuests.push(def.id);
+        meta.completedDayIST = getTodayIST(now);
         meta.activeQuest = null;
         this.sendInvSync(server, meta);
         this.sendQuestSync(server, meta);
@@ -1419,7 +1549,7 @@ export class ArenaRoom {
             claimed: true,
             coinReward: def.coinReward,
             xpReward: def.xpReward,
-            message: `Completed! +${def.coinReward} Coins & +${def.xpReward} XP`,
+            message: `Completed! +${def.coinReward} Coins & +${def.xpReward} XP (Resets 12 AM IST)`,
           })
         );
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
@@ -1446,16 +1576,15 @@ export class ArenaRoom {
         }
 
         const prevCls = meta.classId;
-        const isSwitching = nextCls !== prevCls || !msg.initialPick;
+        const isSwitching = nextCls !== prevCls;
         meta.classId = nextCls;
 
-        if (!msg.initialPick && nextCls !== prevCls) {
-          meta.level = 1;
-          meta.xp = 0;
-          meta.hp = meta.maxHp;
-        }
-
-        if (isSwitching || meta.inventory.length === 0) {
+        if (isSwitching) {
+          if (!msg.initialPick) {
+            meta.level = 1;
+            meta.xp = 0;
+            meta.hp = meta.maxHp;
+          }
           meta.inventory = stripOldStarterGear(meta.inventory, prevCls);
           const fresh = makeStarter(nextCls, () => this.nextId());
           for (const st of fresh.inventory) {
@@ -1465,6 +1594,9 @@ export class ArenaRoom {
           const hasA = meta.inventory.find((i) => i.uid === fresh.equipped.armor);
           meta.equipped = { weapon: hasW ? hasW.uid : null, armor: hasA ? hasA.uid : null };
           cleanupHotbar(meta);
+        } else {
+          // Never duplicate starter gear when confirming/keeping the same class
+          ensureClassStarterPresent(meta, () => this.nextId());
         }
 
         this.sendInvSync(server, meta);
@@ -1651,6 +1783,8 @@ export class ArenaRoom {
         meta.hp = meta.maxHp;
         meta.block = false;
         meta.lastMoveAt = now;
+        ensureClassStarterPresent(meta, () => this.nextId());
+        ensureQuestDay(meta, now);
         this.sendInvSync(server, meta);
         this.sendQuestSync(server, meta);
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
@@ -1770,7 +1904,7 @@ export class ArenaRoom {
           this.spawnCoin(mob.x, mob.y, cfg.coinDrop, "", 0);
           this.grantXpToMeta(meta, cfg.xpReward);
 
-          // Advance active Quest Master kill objective if mob type matches
+          ensureQuestDay(meta, now);
           if (meta.activeQuest) {
             const qDef = QUEST_DEFS[meta.activeQuest.id];
             if (qDef && qDef.targetType === mob.typeKey && meta.activeQuest.progress < qDef.targetCount) {
