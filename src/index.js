@@ -1,32 +1,68 @@
 const RATE_WINDOW_MS = 1000;
 const MAX_MSGS_PER_SEC = 55;
 const MAX_ATTACKS_PER_SEC = 8;
-const MAX_SPEED_PX_PER_SEC = 280;
+const MAX_SPEED_PX_PER_SEC = 285;
 const SPAWN_SHIELD_MS = 3000;
 const COMBAT_TAG_MS = 30000;
 const ASSIST_WINDOW_MS = 12000;
 const ASSIST_MIN_HITS = 2;
-const SLIME_TICK_MS = 100;
-const SLIME_RESPAWN_MS = 8000;
-const SLIME_REGEN_MS = 5000;
+const MOB_TICK_MS = 100;
+const MOB_RESPAWN_MS = 8500;
+const MOB_REGEN_MS = 5000;
+const SPIDER_WEB_COOLDOWN_MS = 60000;
+const SPIDER_WEB_HP = 10;
+const SPIDER_WEB_RANGE = 165;
 const DROP_EXPIRE_MS = 60000;
 const SELF_DROP_IGNORE_MS = 2200;
-const PICKUP_DIST = 28;
+const PICKUP_DIST = 30;
 const MAX_BAG_ITEMS = 24;
+const HOTBAR_SLOTS = 5;
+const POTION_MAX_STACK = 3;
+const POTION_HEAL_AMOUNT = 25;
 const WIZARD_UNLOCK_LEVEL = 10;
 const WIZARD_UNLOCK_COINS = 100;
-const ARENA_BOUNDS = { minX: 24, maxX: 936, minY: 56, maxY: 512 };
-const SLIME_BOUNDS = { minX: 52, maxX: 908, minY: 82, maxY: 486 };
 
+const WORLD_W = 2800;
+const WORLD_H = 1800;
+const WORLD_BOUNDS = { minX: 44, maxX: WORLD_W - 76, minY: 44, maxY: WORLD_H - 84 };
+const SAFE_ZONE = { x: 920, y: 630, w: 960, h: 540 };
+const TOWN_CENTER = { x: 1400, y: 900 };
+const SPAWN_POS = { x: 1384, y: 880 };
+
+// Solid buildings, trees, rocks, and outside training dummy (matches client exactly)
 const SOLID_OBSTACLES = [
-  { x: 209, y: 192, w: 28, h: 18 },
-  { x: 344, y: 387, w: 28, h: 18 },
-  { x: 589, y: 207, w: 28, h: 18 },
-  { x: 729, y: 407, w: 28, h: 18 },
-  { x: 479, y: 297, w: 28, h: 18 },
-  { x: 270, y: 214, w: 24, h: 12 },
-  { x: 661, y: 265, w: 26, h: 12 },
-  { x: 528, y: 280, w: 16, h: 16 },
+  // Weapon Shop & Potion Shop buildings inside Safe Zone
+  { x: 1090, y: 745, w: 96, h: 68 },
+  { x: 1614, y: 745, w: 96, h: 68 },
+  // Town decorative trees
+  { x: 1004, y: 722, w: 28, h: 18 },
+  { x: 1768, y: 722, w: 28, h: 18 },
+  { x: 1014, y: 1072, w: 28, h: 18 },
+  { x: 1758, y: 1072, w: 28, h: 18 },
+  // Training dummy outside East Town Gate
+  { x: 1948, y: 904, w: 16, h: 16 },
+  // Wilderness trees
+  { x: 564, y: 422, w: 28, h: 18 },
+  { x: 424, y: 912, w: 28, h: 18 },
+  { x: 644, y: 1392, w: 28, h: 18 },
+  { x: 1184, y: 312, w: 28, h: 18 },
+  { x: 1624, y: 292, w: 28, h: 18 },
+  { x: 2184, y: 442, w: 28, h: 18 },
+  { x: 2344, y: 922, w: 28, h: 18 },
+  { x: 2144, y: 1382, w: 28, h: 18 },
+  { x: 1224, y: 1462, w: 28, h: 18 },
+  { x: 1644, y: 1482, w: 28, h: 18 },
+  { x: 284, y: 282, w: 28, h: 18 },
+  { x: 2484, y: 262, w: 28, h: 18 },
+  { x: 264, y: 1522, w: 28, h: 18 },
+  { x: 2464, y: 1512, w: 28, h: 18 },
+  // Wilderness rocks
+  { x: 755, y: 729, w: 24, h: 12 },
+  { x: 2046, y: 700, w: 26, h: 12 },
+  { x: 1405, y: 439, w: 24, h: 12 },
+  { x: 1386, y: 1340, w: 26, h: 12 },
+  { x: 505, y: 1189, w: 24, h: 12 },
+  { x: 2286, y: 1190, w: 26, h: 12 },
 ];
 
 const CLASSES = {
@@ -37,18 +73,21 @@ const CLASSES = {
 
 const ITEM_DEFS = {
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
-  stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: true },
+  stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop" },
   wooden_bow: { type: "weapon", classReq: "archer" },
-  reinforced_bow: { type: "weapon", classReq: "archer", price: 35, shop: true },
+  reinforced_bow: { type: "weapon", classReq: "archer", price: 35, shop: "weapon_shop" },
   oak_staff: { type: "weapon", classReq: "wizard" },
   swordsman_leather: { type: "armor", classReq: "basic_swordsman" },
   archer_leather: { type: "armor", classReq: "archer" },
   apprentice_robe: { type: "armor", classReq: "wizard" },
+  health_potion: { type: "consumable", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, healAmount: POTION_HEAL_AMOUNT },
 };
 
-const SLIME_TIERS = {
-  E: {
+const MOB_TYPES = {
+  slime_E: {
+    kind: "slime",
     tier: "E",
+    label: "[E] Slime",
     maxHp: 25,
     damage: 3,
     xpReward: 8,
@@ -58,19 +97,44 @@ const SLIME_TIERS = {
     attackRange: 38,
     attackCooldownMs: 1400,
     radius: 13,
+    minDist: 530,
+    maxDist: 820,
+  },
+  slime_D: {
+    kind: "slime",
+    tier: "D",
+    label: "[D] Slime",
+    maxHp: 55,
+    damage: 6,
+    xpReward: 22,
+    coinDrop: 3,
+    speed: 52,
+    aggroRadius: 215,
+    attackRange: 40,
+    attackCooldownMs: 1300,
+    radius: 16,
+    minDist: 780,
+    maxDist: 1120,
+  },
+  spider_E: {
+    kind: "spider",
+    tier: "E",
+    label: "[E] Spider",
+    maxHp: 45,
+    damage: 7,
+    xpReward: 28,
+    coinDrop: 4,
+    speed: 68,
+    aggroRadius: 295,
+    attackRange: 42,
+    attackCooldownMs: 1200,
+    radius: 15,
+    minDist: 980,
+    maxDist: 1440,
+    canWeb: true,
   },
 };
 
-const SLIME_REGIONS = [
-  { x1: 60, y1: 88, x2: 175, y2: 195 },
-  { x1: 310, y1: 88, x2: 530, y2: 195 },
-  { x1: 675, y1: 88, x2: 900, y2: 225 },
-  { x1: 60, y1: 335, x2: 290, y2: 478 },
-  { x1: 425, y1: 345, x2: 650, y2: 478 },
-  { x1: 795, y1: 280, x2: 900, y2: 478 },
-];
-
-// Always round up coins ONLY if decimal; never allow negative or fractional coins
 function ceilCoins(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return 0;
@@ -101,6 +165,32 @@ function xpToLevelProgress(totalXp) {
   return { level, xp: rem };
 }
 
+function isPointInSafeZone(x, y, pad = 0) {
+  return (
+    x >= SAFE_ZONE.x - pad &&
+    x <= SAFE_ZONE.x + SAFE_ZONE.w + pad &&
+    y >= SAFE_ZONE.y - pad &&
+    y <= SAFE_ZONE.y + SAFE_ZONE.h + pad
+  );
+}
+
+function pushPointOutOfSafeZone(x, y, pad = 20) {
+  if (!isPointInSafeZone(x, y, pad)) return { x, y };
+  const left = SAFE_ZONE.x - pad;
+  const right = SAFE_ZONE.x + SAFE_ZONE.w + pad;
+  const top = SAFE_ZONE.y - pad;
+  const bottom = SAFE_ZONE.y + SAFE_ZONE.h + pad;
+  const dLeft = Math.abs(x - left);
+  const dRight = Math.abs(right - x);
+  const dTop = Math.abs(y - top);
+  const dBottom = Math.abs(bottom - y);
+  const minD = Math.min(dLeft, dRight, dTop, dBottom);
+  if (minD === dLeft) return { x: left, y };
+  if (minD === dRight) return { x: right, y };
+  if (minD === dTop) return { x, y: top };
+  return { x, y: bottom };
+}
+
 function circleHitsObstacle(cx, cy, radius) {
   for (const r of SOLID_OBSTACLES) {
     const x = Math.max(r.x, Math.min(cx, r.x + r.w));
@@ -116,8 +206,8 @@ function makeStarter(classId, seqFn) {
   const aUid = `itm_${Date.now().toString(36)}_${seqFn()}`;
   return {
     inventory: [
-      { uid: wUid, itemId: cls.starterWeapon, starter: true },
-      { uid: aUid, itemId: cls.starterArmor, starter: true },
+      { uid: wUid, itemId: cls.starterWeapon, starter: true, qty: 1 },
+      { uid: aUid, itemId: cls.starterArmor, starter: true, qty: 1 },
     ],
     equipped: { weapon: wUid, armor: aUid },
   };
@@ -127,12 +217,10 @@ function stripOldStarterGear(inventory, prevClassId) {
   const prevCls = CLASSES[prevClassId];
   let removedLegacyW = false;
   let removedLegacyA = false;
-  const hadExplicitStarter = inventory.some((it) => it.starter);
-
+  const hadExplicit = inventory.some((it) => it.starter);
   return inventory.filter((it) => {
     if (it.starter) return false;
-    // Also clean up unflagged legacy starter items from the class we are leaving
-    if (!hadExplicitStarter && prevCls) {
+    if (!hadExplicit && prevCls) {
       if (!removedLegacyW && it.itemId === prevCls.starterWeapon) {
         removedLegacyW = true;
         return false;
@@ -146,17 +234,21 @@ function stripOldStarterGear(inventory, prevClassId) {
   });
 }
 
-function sanitizeInventory(rawInv, rawEq, classId) {
+function sanitizeInventory(rawInv, rawEq, rawHotbar, classId) {
   const clean = [];
   const seen = new Set();
   if (Array.isArray(rawInv)) {
     for (const it of rawInv) {
       if (clean.length >= MAX_BAG_ITEMS) break;
-      if (!it || typeof it.uid !== "string" || !ITEM_DEFS[it.itemId] || seen.has(it.uid)) continue;
+      const def = it ? ITEM_DEFS[it.itemId] : null;
+      if (!it || typeof it.uid !== "string" || !def || seen.has(it.uid)) continue;
       seen.add(it.uid);
-      clean.push({ uid: it.uid.slice(0, 48), itemId: it.itemId, starter: Boolean(it.starter) });
+      const maxS = def.maxStack || 1;
+      const qty = Math.max(1, Math.min(maxS, Math.floor(Number(it.qty) || 1)));
+      clean.push({ uid: it.uid.slice(0, 48), itemId: it.itemId, starter: Boolean(it.starter), qty });
     }
   }
+
   const eq = { weapon: null, armor: null };
   for (const slot of ["weapon", "armor"]) {
     const uid = rawEq?.[slot];
@@ -165,7 +257,73 @@ function sanitizeInventory(rawInv, rawEq, classId) {
       if (def && def.type === slot && def.classReq === classId) eq[slot] = uid;
     }
   }
-  return { inventory: clean, equipped: eq };
+
+  const hotbar = Array(HOTBAR_SLOTS).fill(null);
+  const usedHb = new Set();
+  if (Array.isArray(rawHotbar)) {
+    for (let i = 0; i < HOTBAR_SLOTS; i += 1) {
+      const uid = rawHotbar[i];
+      if (typeof uid === "string" && seen.has(uid) && !usedHb.has(uid)) {
+        hotbar[i] = uid;
+        usedHb.add(uid);
+      }
+    }
+  }
+
+  return { inventory: clean, equipped: eq, hotbar };
+}
+
+function cleanupHotbar(meta) {
+  const validIds = new Set(meta.inventory.map((i) => i.uid));
+  if (!Array.isArray(meta.hotbar) || meta.hotbar.length !== HOTBAR_SLOTS) {
+    meta.hotbar = Array(HOTBAR_SLOTS).fill(null);
+  }
+  for (let i = 0; i < HOTBAR_SLOTS; i += 1) {
+    if (meta.hotbar[i] && !validIds.has(meta.hotbar[i])) {
+      meta.hotbar[i] = null;
+    }
+  }
+}
+
+function assignToFirstEmptyHotbar(meta, uid) {
+  cleanupHotbar(meta);
+  if (meta.hotbar.includes(uid)) return;
+  const emptyIdx = meta.hotbar.indexOf(null);
+  if (emptyIdx !== -1) meta.hotbar[emptyIdx] = uid;
+}
+
+function addItemToInventory(meta, itemId, qtyToAdd, seqFn, isStarter = false) {
+  const def = ITEM_DEFS[itemId];
+  if (!def) return { ok: false, reason: "Unknown item." };
+  let remaining = Math.max(1, Math.floor(Number(qtyToAdd) || 1));
+  const maxStack = def.maxStack || 1;
+  let lastUid = null;
+
+  if (maxStack > 1) {
+    for (const entry of meta.inventory) {
+      if (entry.itemId === itemId && entry.qty < maxStack && remaining > 0) {
+        const space = maxStack - entry.qty;
+        const add = Math.min(space, remaining);
+        entry.qty += add;
+        remaining -= add;
+        lastUid = entry.uid;
+        if (def.type === "consumable") assignToFirstEmptyHotbar(meta, entry.uid);
+      }
+    }
+  }
+
+  while (remaining > 0) {
+    if (meta.inventory.length >= MAX_BAG_ITEMS) {
+      return { ok: lastUid !== null, uid: lastUid, remaining, reason: "Inventory is full." };
+    }
+    const add = Math.min(maxStack, remaining);
+    const uid = `itm_${Date.now().toString(36)}_${seqFn()}`;
+    meta.inventory.push({ uid, itemId, starter: Boolean(isStarter), qty: add });
+    if (def.type === "consumable") assignToFirstEmptyHotbar(meta, uid);
+    lastUid = uid;
+    remaining -= add;
+  }
+  return { ok: true, uid: lastUid, remaining: 0 };
 }
 
 function getEquippedItemId(meta, slot) {
@@ -222,50 +380,55 @@ export class ArenaRoom {
     this.env = env;
     this.sessions = new Map();
     this.accountSockets = new Map();
-    this.slimes = new Map();
+    this.mobs = new Map();
     this.coins = new Map();
     this.items = new Map();
     this.tickTimer = null;
     this.lastTickAt = Date.now();
     this.seq = 1;
-    this.initSlimes();
+    this.initMobs();
   }
 
   nextId() {
     return this.seq++;
   }
 
-  pickRandomSlimeSpot(excludeRegionIdx = -1, radius = 13) {
-    const usedRegions = new Set();
-    for (const o of this.slimes.values()) if (o.alive) usedRegions.add(o.regionIdx);
-    const candidates = SLIME_REGIONS.map((_, i) => i).filter((i) => i !== excludeRegionIdx);
-    const open = candidates.filter((i) => !usedRegions.has(i));
-    const pool = open.length > 0 ? open : candidates;
-    const regionIdx = pool[Math.floor(Math.random() * pool.length)];
-    const reg = SLIME_REGIONS[regionIdx];
+  pickWildernessSpot(typeKey, prevQuadrant = -1) {
+    const cfg = MOB_TYPES[typeKey] || MOB_TYPES.slime_E;
+    const quadrants = [0, 1, 2, 3].filter((q) => q !== prevQuadrant);
+    const quad = quadrants[Math.floor(Math.random() * quadrants.length)];
+    const baseAngle = quad * (Math.PI / 2);
 
-    for (let t = 0; t < 20; t += 1) {
-      const x = reg.x1 + Math.random() * (reg.x2 - reg.x1);
-      const y = reg.y1 + Math.random() * (reg.y2 - reg.y1);
-      if (!circleHitsObstacle(x, y, radius + 6) && Math.hypot(x - 216, y - 276) > 85) {
-        return { x, y, regionIdx, homeX: (reg.x1 + reg.x2) / 2, homeY: (reg.y1 + reg.y2) / 2 };
-      }
+    for (let t = 0; t < 40; t += 1) {
+      const angle = baseAngle + Math.random() * (Math.PI / 2);
+      const dist = cfg.minDist + Math.random() * (cfg.maxDist - cfg.minDist);
+      const x = TOWN_CENTER.x + Math.cos(angle) * dist;
+      const y = TOWN_CENTER.y + Math.sin(angle) * dist * 0.68;
+      if (x < 70 || x > WORLD_W - 70 || y < 70 || y > WORLD_H - 70) continue;
+      if (isPointInSafeZone(x, y, 42)) continue;
+      if (circleHitsObstacle(x, y, cfg.radius + 8)) continue;
+      return { x, y, quadrant: quad };
     }
-    return { x: (reg.x1 + reg.x2) / 2, y: (reg.y1 + reg.y2) / 2, regionIdx, homeX: (reg.x1 + reg.x2) / 2, homeY: (reg.y1 + reg.y2) / 2 };
+    return { x: 450, y: 450, quadrant: 0 };
   }
 
-  initSlimes() {
-    this.slimes.clear();
-    const cfg = SLIME_TIERS.E;
-    for (let i = 1; i <= 4; i += 1) {
-      const spot = this.pickRandomSlimeSpot(-1, cfg.radius);
-      const id = `slime_E_${i}`;
-      this.slimes.set(id, {
+  initMobs() {
+    this.mobs.clear();
+    const roster = [
+      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
+    ];
+    for (const r of roster) {
+      const cfg = MOB_TYPES[r.typeKey];
+      const spot = this.pickWildernessSpot(r.typeKey, -1);
+      const id = `${r.typeKey}_${r.idx}`;
+      this.mobs.set(id, {
         id,
-        tier: "E",
-        regionIdx: spot.regionIdx,
-        homeX: spot.homeX,
-        homeY: spot.homeY,
+        typeKey: r.typeKey,
+        kind: cfg.kind,
+        tier: cfg.tier,
+        quadrant: spot.quadrant,
         x: spot.x,
         y: spot.y,
         vx: 0,
@@ -275,10 +438,11 @@ export class ArenaRoom {
         alive: true,
         aggro: false,
         lastAttackAt: 0,
+        lastWebAt: 0,
         nextRegenAt: 0,
         wanderX: spot.x,
         wanderY: spot.y,
-        nextWanderAt: Date.now() + 900 + i * 600,
+        nextWanderAt: Date.now() + 900 + r.idx * 450,
         respawnAt: 0,
         seenHits: new Set(),
       });
@@ -290,7 +454,7 @@ export class ArenaRoom {
     this.lastTickAt = Date.now();
     this.tickTimer = setInterval(() => {
       try { this.tick(); } catch {}
-    }, SLIME_TICK_MS);
+    }, MOB_TICK_MS);
   }
 
   stopTickLoopIfEmpty() {
@@ -311,6 +475,7 @@ export class ArenaRoom {
 
   sendInvSync(sock, meta) {
     if (!sock) return;
+    cleanupHotbar(meta);
     try {
       sock.send(JSON.stringify({
         type: "inventory_sync",
@@ -321,6 +486,7 @@ export class ArenaRoom {
         coins: ceilCoins(meta.coins),
         inventory: meta.inventory,
         equipped: meta.equipped,
+        hotbar: meta.hotbar,
       }));
     } catch {}
   }
@@ -332,18 +498,20 @@ export class ArenaRoom {
     return null;
   }
 
-  serializeSlime(s) {
+  serializeMob(m) {
     return {
-      id: s.id,
-      tier: s.tier,
-      x: Math.round(s.x),
-      y: Math.round(s.y),
-      vx: Number(s.vx.toFixed(1)),
-      vy: Number(s.vy.toFixed(1)),
-      hp: Math.round(s.hp * 10) / 10,
-      maxHp: s.maxHp,
-      alive: s.alive,
-      aggro: s.aggro,
+      id: m.id,
+      typeKey: m.typeKey,
+      kind: m.kind,
+      tier: m.tier,
+      x: Math.round(m.x),
+      y: Math.round(m.y),
+      vx: Number(m.vx.toFixed(1)),
+      vy: Number(m.vy.toFixed(1)),
+      hp: Math.round(m.hp * 10) / 10,
+      maxHp: m.maxHp,
+      alive: m.alive,
+      aggro: m.aggro,
     };
   }
 
@@ -352,17 +520,17 @@ export class ArenaRoom {
   }
 
   serializeItem(d) {
-    return { id: d.id, uid: d.uid, itemId: d.itemId, x: Math.round(d.x), y: Math.round(d.y) };
+    return { id: d.id, uid: d.uid, itemId: d.itemId, qty: d.qty || 1, x: Math.round(d.x), y: Math.round(d.y) };
   }
 
   clampClearPoint(x, y) {
-    const cx = Math.max(SLIME_BOUNDS.minX, Math.min(SLIME_BOUNDS.maxX, x));
-    const cy = Math.max(SLIME_BOUNDS.minY, Math.min(SLIME_BOUNDS.maxY, y));
+    const cx = Math.max(60, Math.min(WORLD_W - 60, x));
+    const cy = Math.max(60, Math.min(WORLD_H - 60, y));
     if (!circleHitsObstacle(cx, cy, 10)) return { x: cx, y: cy };
     for (let r = 16; r <= 48; r += 16) {
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
-        const tx = Math.max(SLIME_BOUNDS.minX, Math.min(SLIME_BOUNDS.maxX, cx + Math.cos(a) * r));
-        const ty = Math.max(SLIME_BOUNDS.minY, Math.min(SLIME_BOUNDS.maxY, cy + Math.sin(a) * r));
+        const tx = Math.max(60, Math.min(WORLD_W - 60, cx + Math.cos(a) * r));
+        const ty = Math.max(60, Math.min(WORLD_H - 60, cy + Math.sin(a) * r));
         if (!circleHitsObstacle(tx, ty, 10)) return { x: tx, y: ty };
       }
     }
@@ -395,6 +563,7 @@ export class ArenaRoom {
       id,
       uid: entry.uid || `itm_${Date.now().toString(36)}_${this.nextId()}`,
       itemId: entry.itemId,
+      qty: Math.max(1, Math.floor(Number(entry.qty) || 1)),
       x: pt.x,
       y: pt.y,
       ignorePickerId,
@@ -405,33 +574,26 @@ export class ArenaRoom {
     this.broadcast({ type: "item_spawn", item: this.serializeItem(drop) });
   }
 
-  // Distribute 75% of victim's XP among continuous attackers by % damage dealt
   distributeKillXp(victimMeta, killerId, rewardPool, now) {
     if (rewardPool <= 0) return;
-
     const qualifiers = [];
     for (const [attackerId, rec] of victimMeta.damageLog.entries()) {
       if (attackerId === victimMeta.clientId || rec.damage <= 0) continue;
       const found = this.findByClientId(attackerId);
       if (!found || found.meta.isDead) continue;
-
       const isKiller = attackerId === killerId && now - rec.lastHitAt <= COMBAT_TAG_MS;
       const isContinuous = rec.hits >= ASSIST_MIN_HITS && now - rec.lastHitAt <= ASSIST_WINDOW_MS;
       if (isKiller || isContinuous) {
         qualifiers.push({ attackerId, sock: found.sock, meta: found.meta, damage: rec.damage, isKiller });
       }
     }
-
-    // Fallback if killer landed a single finishing blow not yet recorded in damageLog
     if (qualifiers.length === 0 && killerId && !String(killerId).startsWith("mob:") && killerId !== victimMeta.clientId) {
       const found = this.findByClientId(killerId);
       if (found && !found.meta.isDead) {
         qualifiers.push({ attackerId: killerId, sock: found.sock, meta: found.meta, damage: 1, isKiller: true });
       }
     }
-
     if (qualifiers.length === 0) return;
-
     const totalQualDmg = qualifiers.reduce((sum, q) => sum + q.damage, 0);
     if (totalQualDmg <= 0) return;
 
@@ -455,11 +617,9 @@ export class ArenaRoom {
     }
   }
 
-  // Death penalty: drop all items, keep 75% coins (ceil), drop 25% coins, keep 25% XP, lock Wizard
   resolvePlayerDeath(meta, sock, killerId, now) {
     const px = meta.x + 16;
     const py = meta.y + 24;
-
     for (const entry of meta.inventory) {
       this.spawnDroppedItem(px, py, entry, "", 0);
     }
@@ -467,9 +627,7 @@ export class ArenaRoom {
     const prevCoins = ceilCoins(meta.coins);
     const keptCoins = ceilCoins(prevCoins * 0.75);
     const droppedCoins = Math.max(0, prevCoins - keptCoins);
-    if (droppedCoins > 0) {
-      this.spawnCoin(px, py, droppedCoins, "", 0);
-    }
+    if (droppedCoins > 0) this.spawnCoin(px, py, droppedCoins, "", 0);
 
     const prevLevel = Math.max(1, Math.floor(Number(meta.level) || 1));
     const prevTotalXp = getTotalXp(prevLevel, meta.xp);
@@ -481,12 +639,11 @@ export class ArenaRoom {
 
     const wasWizard = meta.classId === "wizard";
     meta.wizardUnlocked = false;
-    if (wasWizard) {
-      meta.classId = "basic_swordsman";
-    }
+    if (wasWizard) meta.classId = "basic_swordsman";
 
     meta.isDead = true;
     meta.combatUntil = 0;
+    meta.webHp = 0;
     meta.hp = 0;
     meta.vx = 0;
     meta.vy = 0;
@@ -496,6 +653,7 @@ export class ArenaRoom {
     meta.coins = keptCoins;
     meta.inventory = [];
     meta.equipped = { weapon: null, armor: null };
+    meta.hotbar = Array(HOTBAR_SLOTS).fill(null);
     meta.damageLog.clear();
 
     if (sock) {
@@ -544,42 +702,64 @@ export class ArenaRoom {
     }
     for (const [dropId, drop] of [...this.items.entries()]) {
       for (const [sock, m] of this.sessions.entries()) {
-        if (m.isDead || m.inventory.length >= MAX_BAG_ITEMS) continue;
+        if (m.isDead) continue;
         if (drop.ignorePickerId === m.clientId && now < drop.ignoreUntil) continue;
         if (Math.hypot(m.x + 16 - drop.x, m.y + 24 - drop.y) <= PICKUP_DIST) {
-          this.items.delete(dropId);
-          m.inventory.push({ uid: drop.uid, itemId: drop.itemId, starter: false });
+          const added = addItemToInventory(m, drop.itemId, drop.qty || 1, () => this.nextId(), false);
+          if (!added.ok) continue;
+          if (added.remaining > 0) {
+            drop.qty = added.remaining;
+            this.broadcast({ type: "item_spawn", item: this.serializeItem(drop) });
+          } else {
+            this.items.delete(dropId);
+            this.broadcast({ type: "item_picked", dropId, pickerId: m.clientId, itemId: drop.itemId, qty: drop.qty || 1 });
+          }
           this.sendInvSync(sock, m);
-          this.broadcast({ type: "item_picked", dropId, pickerId: m.clientId, itemId: drop.itemId });
           break;
         }
       }
     }
   }
 
-  moveSlimeWithAvoidance(s, dirX, dirY, speed, dt, radius) {
+  moveMobWithAvoidance(m, dirX, dirY, speed, dt, radius) {
     const step = speed * dt;
     for (const [cxDir, cyDir] of [[dirX, dirY], [dirX, 0], [0, dirY], [-dirY, dirX], [dirY, -dirX]]) {
       const len = Math.hypot(cxDir, cyDir);
       if (len < 0.05) continue;
-      const nx = Math.max(SLIME_BOUNDS.minX, Math.min(SLIME_BOUNDS.maxX, s.x + (cxDir / len) * step));
-      const ny = Math.max(SLIME_BOUNDS.minY, Math.min(SLIME_BOUNDS.maxY, s.y + (cyDir / len) * step));
+      const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (cxDir / len) * step));
+      const ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (cyDir / len) * step));
+      // Mobs can NEVER enter the Safe Zone
+      if (isPointInSafeZone(nx, ny, radius + 8)) continue;
       if (!circleHitsObstacle(nx, ny, radius + 2)) {
-        s.x = nx;
-        s.y = ny;
-        s.vx = (cxDir / len) * speed;
-        s.vy = (cyDir / len) * speed;
+        m.x = nx;
+        m.y = ny;
+        m.vx = (cxDir / len) * speed;
+        m.vy = (cyDir / len) * speed;
         return;
       }
     }
-    s.vx = 0;
-    s.vy = 0;
+    m.vx = 0;
+    m.vy = 0;
   }
 
   tick() {
     const now = Date.now();
     const dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
+
+    // Safe Zone Healing: 10% of max HP every 1 second for alive players inside town
+    for (const [sock, pm] of this.sessions.entries()) {
+      if (pm.isDead) continue;
+      if (isPointInSafeZone(pm.x + 16, pm.y + 20, 0) && pm.hp < pm.maxHp && now - (pm.lastSafeHealAt || 0) >= 1000) {
+        pm.lastSafeHealAt = now;
+        const healAmt = Math.round(pm.maxHp * 0.1 * 10) / 10;
+        pm.hp = Math.min(pm.maxHp, Math.round((pm.hp + healAmt) * 10) / 10);
+        try {
+          sock.send(JSON.stringify({ type: "safe_heal", amount: healAmt, hp: pm.hp }));
+        } catch {}
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) }, sock);
+      }
+    }
 
     for (const [id, c] of [...this.coins.entries()]) {
       if (now >= c.expiresAt) {
@@ -595,102 +775,126 @@ export class ArenaRoom {
     }
 
     const snap = [];
-    for (const s of this.slimes.values()) {
-      const cfg = SLIME_TIERS[s.tier] || SLIME_TIERS.E;
-      if (!s.alive) {
-        if (now >= s.respawnAt) {
-          const spot = this.pickRandomSlimeSpot(s.regionIdx, cfg.radius);
-          s.alive = true;
-          s.regionIdx = spot.regionIdx;
-          s.homeX = spot.homeX;
-          s.homeY = spot.homeY;
-          s.x = spot.x;
-          s.y = spot.y;
-          s.hp = cfg.maxHp;
-          s.maxHp = cfg.maxHp;
-          s.vx = 0;
-          s.vy = 0;
-          s.aggro = false;
-          s.nextRegenAt = 0;
-          s.wanderX = spot.x;
-          s.wanderY = spot.y;
-          s.seenHits.clear();
+    for (const m of this.mobs.values()) {
+      const cfg = MOB_TYPES[m.typeKey] || MOB_TYPES.slime_E;
+      if (!m.alive) {
+        if (now >= m.respawnAt) {
+          const spot = this.pickWildernessSpot(m.typeKey, m.quadrant);
+          m.alive = true;
+          m.quadrant = spot.quadrant;
+          m.x = spot.x;
+          m.y = spot.y;
+          m.hp = cfg.maxHp;
+          m.maxHp = cfg.maxHp;
+          m.vx = 0;
+          m.vy = 0;
+          m.aggro = false;
+          m.nextRegenAt = 0;
+          m.wanderX = spot.x;
+          m.wanderY = spot.y;
+          m.seenHits.clear();
         } else {
-          snap.push(this.serializeSlime(s));
+          snap.push(this.serializeMob(m));
           continue;
         }
       }
 
-      if (s.hp < s.maxHp) {
-        if (!s.nextRegenAt) s.nextRegenAt = now + SLIME_REGEN_MS;
-        else if (now >= s.nextRegenAt) {
-          s.hp = Math.min(s.maxHp, Math.round((s.hp + 1) * 10) / 10);
-          s.nextRegenAt = s.hp < s.maxHp ? now + SLIME_REGEN_MS : 0;
-          this.broadcast({ type: "slime_regen", slimeId: s.id, amount: 1, hp: s.hp });
+      if (m.hp < m.maxHp) {
+        if (!m.nextRegenAt) m.nextRegenAt = now + MOB_REGEN_MS;
+        else if (now >= m.nextRegenAt) {
+          m.hp = Math.min(m.maxHp, Math.round((m.hp + 1) * 10) / 10);
+          m.nextRegenAt = m.hp < m.maxHp ? now + MOB_REGEN_MS : 0;
+          this.broadcast({ type: "mob_regen", mobId: m.id, amount: 1, hp: m.hp });
         }
       }
 
+      // Target closest alive player outside Safe Zone & spawn shield
       let tSock = null;
       let tMeta = null;
       let best = cfg.aggroRadius;
-      for (const [sock, m] of this.sessions.entries()) {
-        if (m.isDead || now - m.joinedAt < SPAWN_SHIELD_MS) continue;
-        const d = Math.hypot(m.x + 16 - s.x, m.y + 20 - s.y);
+      for (const [sock, pm] of this.sessions.entries()) {
+        if (pm.isDead || now - pm.joinedAt < SPAWN_SHIELD_MS) continue;
+        if (isPointInSafeZone(pm.x + 16, pm.y + 20, 0)) continue;
+        const d = Math.hypot(pm.x + 16 - m.x, pm.y + 20 - m.y);
         if (d <= best) {
           best = d;
           tSock = sock;
-          tMeta = m;
+          tMeta = pm;
         }
       }
 
       if (tMeta && tSock) {
-        s.aggro = true;
-        const dx = tMeta.x + 16 - s.x;
-        const dy = tMeta.y + 20 - s.y;
+        m.aggro = true;
+        const dx = tMeta.x + 16 - m.x;
+        const dy = tMeta.y + 20 - m.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > cfg.attackRange - 6) this.moveSlimeWithAvoidance(s, dx, dy, cfg.speed, dt, cfg.radius);
-        else { s.vx = 0; s.vy = 0; }
-        if (dist <= cfg.attackRange && now - s.lastAttackAt >= cfg.attackCooldownMs) {
-          s.lastAttackAt = now;
+
+        // Spider Web Trap (60-second cooldown, traps player until they deal 10 dmg)
+        if (cfg.canWeb && dist <= SPIDER_WEB_RANGE && (tMeta.webHp || 0) <= 0 && now - (m.lastWebAt || 0) >= SPIDER_WEB_COOLDOWN_MS) {
+          m.lastWebAt = now;
+          tMeta.webHp = SPIDER_WEB_HP;
           tMeta.combatUntil = now + COMBAT_TAG_MS;
-          tMeta.lastAttackerId = `mob:${s.id}`;
-          tMeta.lastAttackerName = `${s.tier}-Tier Slime`;
+          tMeta.lastAttackerId = `mob:${m.id}`;
+          tMeta.lastAttackerName = cfg.label;
           tMeta.lastAttackerAt = now;
           try {
-            tSock.send(JSON.stringify({ type: "mob_hit", slimeId: s.id, tier: s.tier, amount: cfg.damage, t: now }));
+            tSock.send(JSON.stringify({ type: "webbed", webHp: SPIDER_WEB_HP, maxWebHp: SPIDER_WEB_HP, mobId: m.id }));
+          } catch {}
+          this.broadcast({ type: "state", ...this.buildPlayerPayload(tMeta, now) });
+        }
+
+        if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius);
+        else { m.vx = 0; m.vy = 0; }
+
+        if (dist <= cfg.attackRange && now - m.lastAttackAt >= cfg.attackCooldownMs) {
+          m.lastAttackAt = now;
+          tMeta.combatUntil = now + COMBAT_TAG_MS;
+          tMeta.lastAttackerId = `mob:${m.id}`;
+          tMeta.lastAttackerName = cfg.label;
+          tMeta.lastAttackerAt = now;
+          try {
+            tSock.send(JSON.stringify({ type: "mob_hit", mobId: m.id, typeKey: m.typeKey, label: cfg.label, amount: cfg.damage, t: now }));
           } catch {}
         }
       } else {
-        s.aggro = false;
-        if (now >= s.nextWanderAt) {
-          const reg = SLIME_REGIONS[s.regionIdx] || SLIME_REGIONS[0];
-          s.wanderX = reg.x1 + Math.random() * (reg.x2 - reg.x1);
-          s.wanderY = reg.y1 + Math.random() * (reg.y2 - reg.y1);
-          s.nextWanderAt = now + 2600 + Math.random() * 2400;
+        m.aggro = false;
+        if (now >= m.nextWanderAt) {
+          const spot = this.pickWildernessSpot(m.typeKey, -1);
+          m.wanderX = Math.max(60, Math.min(WORLD_W - 60, m.x + (Math.random() - 0.5) * 180));
+          m.wanderY = Math.max(60, Math.min(WORLD_H - 60, m.y + (Math.random() - 0.5) * 180));
+          if (isPointInSafeZone(m.wanderX, m.wanderY, 40)) {
+            m.wanderX = spot.x;
+            m.wanderY = spot.y;
+          }
+          m.nextWanderAt = now + 2600 + Math.random() * 2400;
         }
-        const dx = s.wanderX - s.x;
-        const dy = s.wanderY - s.y;
-        if (Math.hypot(dx, dy) > 8) this.moveSlimeWithAvoidance(s, dx, dy, cfg.speed * 0.45, dt, cfg.radius);
-        else { s.vx = 0; s.vy = 0; }
+        const dx = m.wanderX - m.x;
+        const dy = m.wanderY - m.y;
+        if (Math.hypot(dx, dy) > 8) this.moveMobWithAvoidance(m, dx, dy, cfg.speed * 0.45, dt, cfg.radius);
+        else { m.vx = 0; m.vy = 0; }
       }
 
-      for (const o of this.slimes.values()) {
-        if (!o.alive || o.id === s.id) continue;
-        const sx = s.x - o.x;
-        const sy = s.y - o.y;
+      // Soft separation between mobs
+      for (const o of this.mobs.values()) {
+        if (!o.alive || o.id === m.id) continue;
+        const sx = m.x - o.x;
+        const sy = m.y - o.y;
         const sd = Math.hypot(sx, sy);
         if (sd > 0.1 && sd < cfg.radius * 2) {
           const push = (cfg.radius * 2 - sd) * 0.35;
-          const nx = Math.max(SLIME_BOUNDS.minX, Math.min(SLIME_BOUNDS.maxX, s.x + (sx / sd) * push));
-          const ny = Math.max(SLIME_BOUNDS.minY, Math.min(SLIME_BOUNDS.maxY, s.y + (sy / sd) * push));
-          if (!circleHitsObstacle(nx, ny, cfg.radius)) { s.x = nx; s.y = ny; }
+          const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (sx / sd) * push));
+          const ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (sy / sd) * push));
+          if (!isPointInSafeZone(nx, ny, cfg.radius + 8) && !circleHitsObstacle(nx, ny, cfg.radius)) {
+            m.x = nx;
+            m.y = ny;
+          }
         }
       }
-      snap.push(this.serializeSlime(s));
+      snap.push(this.serializeMob(m));
     }
 
     this.checkPickups();
-    if (this.sessions.size > 0) this.broadcast({ type: "slimes_tick", slimes: snap });
+    if (this.sessions.size > 0) this.broadcast({ type: "mobs_tick", mobs: snap });
   }
 
   cleanupSocket(socket) {
@@ -736,6 +940,7 @@ export class ArenaRoom {
       maxHp: meta.maxHp,
       level: meta.level,
       dead: meta.isDead,
+      webHp: meta.webHp || 0,
       facing: meta.facing,
       classId: meta.classId,
       weaponId: getEquippedItemId(meta, "weapon"),
@@ -786,8 +991,8 @@ export class ArenaRoom {
       accountId,
       username,
       joinedAt: nowInit,
-      x: 200,
-      y: 256,
+      x: SPAWN_POS.x,
+      y: SPAWN_POS.y,
       vx: 0,
       vy: 0,
       hp: pendingDeath ? 0 : 100,
@@ -798,9 +1003,12 @@ export class ArenaRoom {
       wizardUnlocked: false,
       inventory: [],
       equipped: { weapon: null, armor: null },
+      hotbar: Array(HOTBAR_SLOTS).fill(null),
       syncedOnce: false,
       isDead: Boolean(pendingDeath),
+      webHp: 0,
       combatUntil: 0,
+      lastSafeHealAt: nowInit,
       lastAttackerId: "",
       lastAttackerName: "",
       lastAttackerAt: 0,
@@ -831,7 +1039,7 @@ export class ArenaRoom {
     server.send(JSON.stringify({
       type: "snapshot",
       players: playersSnap,
-      slimes: [...this.slimes.values()].map((s) => this.serializeSlime(s)),
+      mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
       coins: [...this.coins.values()].map((c) => this.serializeCoin(c)),
       items: [...this.items.values()].map((d) => this.serializeItem(d)),
     }));
@@ -881,9 +1089,10 @@ export class ArenaRoom {
         meta.level = Math.max(1, Math.min(999, Math.floor(Number(msg.level) || 1)));
         meta.xp = Math.max(0, Math.floor(Number(msg.xp) || 0));
         meta.coins = ceilCoins(msg.coins);
-        const clean = sanitizeInventory(msg.inventory, msg.equipped, meta.classId);
+        const clean = sanitizeInventory(msg.inventory, msg.equipped, msg.hotbar, meta.classId);
         meta.inventory = clean.inventory;
         meta.equipped = clean.equipped;
+        meta.hotbar = clean.hotbar;
         this.sendInvSync(server, meta);
         return;
       }
@@ -893,7 +1102,6 @@ export class ArenaRoom {
         const nextCls = CLASSES[msg.classId] ? msg.classId : null;
         if (!nextCls) return;
 
-        // Wizard unlock gate: requires Level 10 and 100 Coins if not yet unlocked
         if (nextCls === "wizard" && !meta.wizardUnlocked) {
           if (meta.level < WIZARD_UNLOCK_LEVEL || meta.coins < WIZARD_UNLOCK_COINS) {
             server.send(JSON.stringify({
@@ -917,7 +1125,6 @@ export class ArenaRoom {
         }
 
         if (isSwitching || meta.inventory.length === 0) {
-          // Delete old class starter items, keep bought/looted items, grant & equip new class starter items
           meta.inventory = stripOldStarterGear(meta.inventory, prevCls);
           const fresh = makeStarter(nextCls, () => this.nextId());
           for (const st of fresh.inventory) {
@@ -926,6 +1133,7 @@ export class ArenaRoom {
           const hasW = meta.inventory.find((i) => i.uid === fresh.equipped.weapon);
           const hasA = meta.inventory.find((i) => i.uid === fresh.equipped.armor);
           meta.equipped = { weapon: hasW ? hasW.uid : null, armor: hasA ? hasA.uid : null };
+          cleanupHotbar(meta);
         }
 
         this.sendInvSync(server, meta);
@@ -935,13 +1143,17 @@ export class ArenaRoom {
 
       if (msg.type === "buy_item") {
         if (meta.isDead) return;
+        if (!isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) {
+          server.send(JSON.stringify({ type: "store_result", ok: false, message: "Must be inside the town shop to buy." }));
+          return;
+        }
         const itemId = String(msg.itemId || "");
         const def = ITEM_DEFS[itemId];
         if (!def || !def.shop) {
-          server.send(JSON.stringify({ type: "store_result", ok: false, message: "Item not sold in store." }));
+          server.send(JSON.stringify({ type: "store_result", ok: false, message: "Item not sold here." }));
           return;
         }
-        if (def.classReq !== meta.classId) {
+        if (def.classReq && def.classReq !== meta.classId) {
           server.send(JSON.stringify({ type: "store_result", ok: false, message: "Only available for its matching class." }));
           return;
         }
@@ -949,19 +1161,79 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "store_result", ok: false, message: `Need ${def.price} coins (you have ${meta.coins}).` }));
           return;
         }
-        if (meta.inventory.length >= MAX_BAG_ITEMS) {
-          server.send(JSON.stringify({ type: "store_result", ok: false, message: "Inventory is full." }));
+
+        const added = addItemToInventory(meta, itemId, 1, () => this.nextId(), false);
+        if (!added.ok) {
+          server.send(JSON.stringify({ type: "store_result", ok: false, message: added.reason || "Inventory is full." }));
           return;
         }
-
         meta.coins = ceilCoins(meta.coins - def.price);
-        const uid = `itm_${Date.now().toString(36)}_${this.nextId()}`;
-        meta.inventory.push({ uid, itemId, starter: false });
-        meta.equipped[def.type] = uid;
+        if (def.type === "weapon" || def.type === "armor") {
+          meta.equipped[def.type] = added.uid;
+        }
 
         this.sendInvSync(server, meta);
-        server.send(JSON.stringify({ type: "store_result", ok: true, itemId, message: "Purchased and equipped!" }));
+        server.send(JSON.stringify({
+          type: "store_result",
+          ok: true,
+          itemId,
+          message: def.type === "consumable" ? "Purchased Health Potion! Added to hotbar." : "Purchased and equipped!",
+        }));
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        return;
+      }
+
+      if (msg.type === "use_item") {
+        if (meta.isDead) return;
+        const uid = String(msg.uid || "");
+        const idx = meta.inventory.findIndex((x) => x.uid === uid);
+        if (idx === -1) return;
+        const entry = meta.inventory[idx];
+        const def = ITEM_DEFS[entry.itemId];
+        if (!def) return;
+
+        if (def.type === "consumable") {
+          if (meta.hp >= meta.maxHp) {
+            server.send(JSON.stringify({ type: "inv_error", message: "Health is already full." }));
+            return;
+          }
+          const heal = def.healAmount || POTION_HEAL_AMOUNT;
+          meta.hp = Math.min(meta.maxHp, Math.round((meta.hp + heal) * 10) / 10);
+          entry.qty = (entry.qty || 1) - 1;
+          if (entry.qty <= 0) {
+            meta.inventory.splice(idx, 1);
+            cleanupHotbar(meta);
+          }
+          this.sendInvSync(server, meta);
+          server.send(JSON.stringify({ type: "potion_used", amount: heal, hp: meta.hp }));
+          this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        } else if (def.type === "weapon" || def.type === "armor") {
+          if (def.classReq !== meta.classId) {
+            server.send(JSON.stringify({ type: "inv_error", message: "Wrong class for this item." }));
+            return;
+          }
+          meta.equipped[def.type] = entry.uid;
+          this.sendInvSync(server, meta);
+          this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        }
+        return;
+      }
+
+      if (msg.type === "set_hotbar") {
+        if (meta.isDead) return;
+        const slot = Math.floor(Number(msg.slot));
+        if (slot < 0 || slot >= HOTBAR_SLOTS) return;
+        const uid = msg.uid ? String(msg.uid) : null;
+        cleanupHotbar(meta);
+        if (!uid) {
+          meta.hotbar[slot] = null;
+        } else if (meta.inventory.some((x) => x.uid === uid)) {
+          for (let i = 0; i < HOTBAR_SLOTS; i += 1) {
+            if (meta.hotbar[i] === uid) meta.hotbar[i] = null;
+          }
+          meta.hotbar[slot] = uid;
+        }
+        this.sendInvSync(server, meta);
         return;
       }
 
@@ -969,8 +1241,8 @@ export class ArenaRoom {
         if (meta.isDead) return;
         const it = meta.inventory.find((x) => x.uid === String(msg.uid || ""));
         const def = it ? ITEM_DEFS[it.itemId] : null;
-        if (!it || !def) {
-          server.send(JSON.stringify({ type: "inv_error", message: "Item not found in inventory." }));
+        if (!it || !def || (def.type !== "weapon" && def.type !== "armor")) {
+          server.send(JSON.stringify({ type: "inv_error", message: "Item cannot be equipped." }));
           return;
         }
         if (def.classReq !== meta.classId) {
@@ -1000,6 +1272,7 @@ export class ArenaRoom {
         const [removed] = meta.inventory.splice(idx, 1);
         if (meta.equipped.weapon === uid) meta.equipped.weapon = null;
         if (meta.equipped.armor === uid) meta.equipped.armor = null;
+        cleanupHotbar(meta);
         this.spawnDroppedItem(meta.x + 16, meta.y + 24, removed, meta.clientId, SELF_DROP_IGNORE_MS);
         this.sendInvSync(server, meta);
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
@@ -1015,18 +1288,31 @@ export class ArenaRoom {
         return;
       }
 
+      if (msg.type === "web_hit") {
+        if (meta.isDead || (meta.webHp || 0) <= 0) return;
+        const dmg = Math.max(0.5, Math.min(25, Number(msg.amount) || 1));
+        meta.webHp = Math.max(0, Math.round((meta.webHp - dmg) * 10) / 10);
+        try {
+          server.send(JSON.stringify({ type: "web_update", webHp: meta.webHp, dmg }));
+        } catch {}
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        return;
+      }
+
       const shieldedSelf = now - meta.joinedAt < SPAWN_SHIELD_MS;
+      const selfInSafeZone = isPointInSafeZone(meta.x + 16, meta.y + 20, 0);
 
       if (msg.type === "respawn") {
         meta.isDead = false;
+        meta.webHp = 0;
         meta.combatUntil = 0;
         meta.lastAttackerId = "";
         meta.lastAttackerName = "";
         meta.lastAttackerAt = 0;
         meta.damageLog.clear();
         meta.joinedAt = now;
-        meta.x = 200;
-        meta.y = 256;
+        meta.x = SPAWN_POS.x;
+        meta.y = SPAWN_POS.y;
         meta.vx = 0;
         meta.vy = 0;
         meta.hp = meta.maxHp;
@@ -1047,22 +1333,35 @@ export class ArenaRoom {
 
       if (msg.type === "state") {
         if (meta.isDead) return;
-        const tx = Math.max(ARENA_BOUNDS.minX, Math.min(ARENA_BOUNDS.maxX, Number(msg.x) || meta.x));
-        const ty = Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, Number(msg.y) || meta.y));
-        const maxStep = MAX_SPEED_PX_PER_SEC * Math.max(0.02, Math.min(1, (now - meta.lastMoveAt) / 1000)) * 1.6 + 24;
-        const dist = Math.hypot(tx - meta.x, ty - meta.y);
-        if (dist <= maxStep) {
-          meta.x = tx;
-          meta.y = ty;
+        // If webbed, lock player position
+        if ((meta.webHp || 0) > 0) {
+          meta.vx = 0;
+          meta.vy = 0;
         } else {
-          const a = Math.atan2(ty - meta.y, tx - meta.x);
-          meta.x = Math.max(ARENA_BOUNDS.minX, Math.min(ARENA_BOUNDS.maxX, meta.x + Math.cos(a) * maxStep));
-          meta.y = Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, meta.y + Math.sin(a) * maxStep));
+          let tx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, Number(msg.x) || meta.x));
+          let ty = Math.max(WORLD_BOUNDS.minY, Math.min(WORLD_BOUNDS.maxY, Number(msg.y) || meta.y));
+          // Prevent combat-tagged players from entering the Safe Zone
+          if (now < (meta.combatUntil || 0) && isPointInSafeZone(tx + 16, ty + 20, 4)) {
+            const pushed = pushPointOutOfSafeZone(tx + 16, ty + 20, 14);
+            tx = pushed.x - 16;
+            ty = pushed.y - 20;
+          }
+          const maxStep = MAX_SPEED_PX_PER_SEC * Math.max(0.02, Math.min(1, (now - meta.lastMoveAt) / 1000)) * 1.6 + 24;
+          const dist = Math.hypot(tx - meta.x, ty - meta.y);
+          if (dist <= maxStep) {
+            meta.x = tx;
+            meta.y = ty;
+          } else {
+            const a = Math.atan2(ty - meta.y, tx - meta.x);
+            meta.x = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, meta.x + Math.cos(a) * maxStep));
+            meta.y = Math.max(WORLD_BOUNDS.minY, Math.min(WORLD_BOUNDS.maxY, meta.y + Math.sin(a) * maxStep));
+          }
+          meta.vx = Number(msg.vx) || 0;
+          meta.vy = Number(msg.vy) || 0;
         }
+
         meta.lastMoveAt = now;
         meta.username = String(msg.username || meta.username).trim().slice(0, 20) || meta.username;
-        meta.vx = Number(msg.vx) || 0;
-        meta.vy = Number(msg.vy) || 0;
         meta.hp = Math.max(0, Math.min(meta.maxHp, Number(msg.hp) || 0));
         meta.level = Math.max(1, Math.min(999, Math.floor(Number(msg.level) || 1)));
         meta.xp = Math.max(0, Math.floor(Number(msg.xp) || 0));
@@ -1078,7 +1377,7 @@ export class ArenaRoom {
       }
 
       if (msg.type === "projectile") {
-        if (meta.isDead || shieldedSelf || meta.block || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
+        if (meta.isDead || shieldedSelf || meta.block || selfInSafeZone || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
         this.broadcast({
           type: "projectile",
           ownerId: meta.clientId,
@@ -1093,56 +1392,56 @@ export class ArenaRoom {
           radius: Number(msg.radius) || 5,
           splashRadius: Number(msg.splashRadius) || 0,
           traveled: 0,
-          maxDist: Math.max(20, Math.min(420, Number(msg.maxDist) || 200)),
+          maxDist: Math.max(20, Math.min(440, Number(msg.maxDist) || 200)),
           t: now,
         }, server);
         return;
       }
 
-      if (msg.type === "slime_hit") {
-        if (meta.isDead || shieldedSelf || (msg.hitKind === "melee" && meta.block) || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
-        const slime = this.slimes.get(String(msg.slimeId || ""));
-        if (!slime?.alive) return;
+      if (msg.type === "mob_hit") {
+        if (meta.isDead || shieldedSelf || selfInSafeZone || (msg.hitKind === "melee" && meta.block) || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
+        const mob = this.mobs.get(String(msg.mobId || ""));
+        if (!mob?.alive) return;
         const hitId = String(msg.hitId || "").slice(0, 64);
-        if (!hitId || slime.seenHits.has(hitId)) return;
-        slime.seenHits.add(hitId);
-        if (slime.seenHits.size > 200) slime.seenHits.clear();
-        if (Math.hypot(slime.x - (meta.x + 16), slime.y - (meta.y + 20)) > (msg.hitKind === "melee" ? 115 : 440)) return;
+        if (!hitId || mob.seenHits.has(hitId)) return;
+        mob.seenHits.add(hitId);
+        if (mob.seenHits.size > 200) mob.seenHits.clear();
+        if (Math.hypot(mob.x - (meta.x + 16), mob.y - (meta.y + 20)) > (msg.hitKind === "melee" ? 120 : 460)) return;
 
         const amount = Math.max(0.5, Math.min(25, Number(msg.amount) || 1));
-        slime.hp = Math.max(0, Math.round((slime.hp - amount) * 10) / 10);
-        slime.aggro = true;
-        if (!slime.nextRegenAt && slime.hp > 0) slime.nextRegenAt = now + SLIME_REGEN_MS;
+        mob.hp = Math.max(0, Math.round((mob.hp - amount) * 10) / 10);
+        mob.aggro = true;
+        if (!mob.nextRegenAt && mob.hp > 0) mob.nextRegenAt = now + MOB_REGEN_MS;
         meta.combatUntil = now + COMBAT_TAG_MS;
 
         this.broadcast({
-          type: "slime_damaged",
-          slimeId: slime.id,
+          type: "mob_damaged",
+          mobId: mob.id,
           attackerId: meta.clientId,
           amount,
-          hp: slime.hp,
+          hp: mob.hp,
           damageType: msg.damageType === "magical" ? "magical" : "physical",
         });
 
-        if (slime.hp <= 0) {
-          const cfg = SLIME_TIERS[slime.tier] || SLIME_TIERS.E;
-          slime.alive = false;
-          slime.vx = 0;
-          slime.vy = 0;
-          slime.aggro = false;
-          slime.nextRegenAt = 0;
-          slime.respawnAt = now + SLIME_RESPAWN_MS;
-          this.broadcast({ type: "slime_killed", slimeId: slime.id, killerId: meta.clientId });
-          this.spawnCoin(slime.x, slime.y, cfg.coinDrop, "", 0);
+        if (mob.hp <= 0) {
+          const cfg = MOB_TYPES[mob.typeKey] || MOB_TYPES.slime_E;
+          mob.alive = false;
+          mob.vx = 0;
+          mob.vy = 0;
+          mob.aggro = false;
+          mob.nextRegenAt = 0;
+          mob.respawnAt = now + MOB_RESPAWN_MS;
+          this.broadcast({ type: "mob_killed", mobId: mob.id, killerId: meta.clientId });
+          this.spawnCoin(mob.x, mob.y, cfg.coinDrop, "", 0);
           try {
-            server.send(JSON.stringify({ type: "slime_kill_reward", slimeId: slime.id, tier: slime.tier, xpGained: cfg.xpReward }));
+            server.send(JSON.stringify({ type: "mob_kill_reward", mobId: mob.id, xpGained: cfg.xpReward }));
           } catch {}
         }
         return;
       }
 
       if (msg.type === "hit") {
-        if (meta.isDead || shieldedSelf || (msg.hitKind === "melee" && meta.block) || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
+        if (meta.isDead || shieldedSelf || selfInSafeZone || (msg.hitKind === "melee" && meta.block) || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
         const hitId = String(msg.hitId || "").slice(0, 64);
         if (!hitId || meta.seenHits.has(hitId)) return;
         meta.seenHits.add(hitId);
@@ -1150,6 +1449,7 @@ export class ArenaRoom {
 
         const target = this.findByClientId(String(msg.targetId || ""));
         if (!target || target.meta.isDead || now - target.meta.joinedAt < SPAWN_SHIELD_MS) return;
+        if (isPointInSafeZone(target.meta.x + 16, target.meta.y + 20, 0)) return;
 
         meta.combatUntil = now + COMBAT_TAG_MS;
         target.meta.combatUntil = now + COMBAT_TAG_MS;
@@ -1173,8 +1473,6 @@ export class ArenaRoom {
       if (msg.type === "hit_result") {
         const attackerId = String(msg.attackerId || "");
         const finalDmg = Math.max(0, Math.min(25, Number(msg.finalDamage) || 0));
-
-        // Track actual damage dealt per attacker for continuous shared-kill XP
         if (attackerId && attackerId !== meta.clientId && finalDmg > 0) {
           const rec = meta.damageLog.get(attackerId) || { damage: 0, hits: 0, firstHitAt: now, lastHitAt: now };
           rec.damage += finalDmg;
@@ -1182,7 +1480,6 @@ export class ArenaRoom {
           rec.lastHitAt = now;
           meta.damageLog.set(attackerId, rec);
         }
-
         const attacker = this.findByClientId(attackerId);
         if (!attacker) return;
         try {
