@@ -26,10 +26,9 @@ const WORLD_W = 2800;
 const WORLD_H = 1800;
 const WORLD_BOUNDS = { minX: 44, maxX: WORLD_W - 76, minY: 44, maxY: WORLD_H - 84 };
 const SAFE_ZONE = { x: 920, y: 630, w: 960, h: 540 };
-const TOWN_CENTER = { x: 1400, y: 900 };
 const SPAWN_POS = { x: 1384, y: 880 };
 
-// Solid buildings, trees, rocks, and outside training dummy (matches client exactly)
+// Solid buildings, trees, rocks, and outside training dummy (matches gameData.js exactly)
 const SOLID_OBSTACLES = [
   // Weapon Shop & Potion Shop buildings inside Safe Zone
   { x: 1090, y: 745, w: 96, h: 68 },
@@ -65,6 +64,14 @@ const SOLID_OBSTACLES = [
   { x: 2286, y: 1190, w: 26, h: 12 },
 ];
 
+// Guaranteed E-tier slime home spots right outside each of the 4 town gates
+const GATE_SLIME_SPOTS = [
+  { x: 2025, y: 915 }, // East Gate
+  { x: 805, y: 900 },  // West Gate
+  { x: 1400, y: 530 }, // North Gate
+  { x: 1400, y: 1275 }, // South Gate
+];
+
 const CLASSES = {
   basic_swordsman: { starterWeapon: "wooden_sword", starterArmor: "swordsman_leather" },
   archer: { starterWeapon: "wooden_bow", starterArmor: "archer_leather" },
@@ -80,7 +87,14 @@ const ITEM_DEFS = {
   swordsman_leather: { type: "armor", classReq: "basic_swordsman" },
   archer_leather: { type: "armor", classReq: "archer" },
   apprentice_robe: { type: "armor", classReq: "wizard" },
-  health_potion: { type: "consumable", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, healAmount: POTION_HEAL_AMOUNT },
+  health_potion: {
+    type: "consumable",
+    classReq: null,
+    price: 30,
+    shop: "potion_shop",
+    maxStack: POTION_MAX_STACK,
+    healAmount: POTION_HEAL_AMOUNT,
+  },
 };
 
 const MOB_TYPES = {
@@ -93,12 +107,10 @@ const MOB_TYPES = {
     xpReward: 8,
     coinDrop: 1,
     speed: 42,
-    aggroRadius: 175,
+    aggroRadius: 185,
     attackRange: 38,
     attackCooldownMs: 1400,
     radius: 13,
-    minDist: 530,
-    maxDist: 820,
   },
   slime_D: {
     kind: "slime",
@@ -109,12 +121,10 @@ const MOB_TYPES = {
     xpReward: 22,
     coinDrop: 3,
     speed: 52,
-    aggroRadius: 215,
+    aggroRadius: 220,
     attackRange: 40,
     attackCooldownMs: 1300,
     radius: 16,
-    minDist: 780,
-    maxDist: 1120,
   },
   spider_E: {
     kind: "spider",
@@ -125,12 +135,10 @@ const MOB_TYPES = {
     xpReward: 28,
     coinDrop: 4,
     speed: 68,
-    aggroRadius: 295,
+    aggroRadius: 300,
     attackRange: 42,
     attackCooldownMs: 1200,
     radius: 15,
-    minDist: 980,
-    maxDist: 1440,
     canWeb: true,
   },
 };
@@ -198,6 +206,12 @@ function circleHitsObstacle(cx, cy, radius) {
     if (Math.hypot(cx - x, cy - y) < radius) return true;
   }
   return false;
+}
+
+function distanceOutsideSafeZone(x, y) {
+  const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w));
+  const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h));
+  return Math.hypot(dx, dy);
 }
 
 function makeStarter(classId, seqFn) {
@@ -340,7 +354,7 @@ function jsonResponse(data, status = 200) {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
     },
   });
@@ -351,7 +365,10 @@ async function verifyTurnstile(token, secret, ip) {
   if (!token) return false;
   const form = new URLSearchParams({ secret, response: token });
   if (ip) form.set("remoteip", ip);
-  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    body: form,
+  });
   if (!res.ok) return false;
   return Boolean((await res.json()).success);
 }
@@ -360,17 +377,33 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return jsonResponse({ ok: true });
+
     if (url.pathname === "/api/verify-turnstile" && request.method === "POST") {
       let body = {};
-      try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "Invalid JSON" }, 400); }
-      const ok = await verifyTurnstile(body.token, env.TURNSTILE_SECRET_KEY, request.headers.get("CF-Connecting-IP") || "");
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ ok: false, error: "Invalid JSON" }, 400);
+      }
+      const ok = await verifyTurnstile(
+        body.token,
+        env.TURNSTILE_SECRET_KEY,
+        request.headers.get("CF-Connecting-IP") || ""
+      );
       return ok ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
+
+    if (url.pathname === "/status") {
+      const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
+      return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
+    }
+
     if (url.pathname === "/ws") {
       const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
-    return new Response("rpgreborn arena worker ok", { status: 200 });
+
+    return new Response("rpgreborn world worker v3 ok", { status: 200 });
   },
 };
 
@@ -393,42 +426,77 @@ export class ArenaRoom {
     return this.seq++;
   }
 
-  pickWildernessSpot(typeKey, prevQuadrant = -1) {
+  // Samples spots strictly inside world bounds & outside Safe Zone based on ring band
+  pickWildernessSpot(typeKey, prevSide = -1, fixedSpot = null) {
     const cfg = MOB_TYPES[typeKey] || MOB_TYPES.slime_E;
-    const quadrants = [0, 1, 2, 3].filter((q) => q !== prevQuadrant);
-    const quad = quadrants[Math.floor(Math.random() * quadrants.length)];
-    const baseAngle = quad * (Math.PI / 2);
-
-    for (let t = 0; t < 40; t += 1) {
-      const angle = baseAngle + Math.random() * (Math.PI / 2);
-      const dist = cfg.minDist + Math.random() * (cfg.maxDist - cfg.minDist);
-      const x = TOWN_CENTER.x + Math.cos(angle) * dist;
-      const y = TOWN_CENTER.y + Math.sin(angle) * dist * 0.68;
-      if (x < 70 || x > WORLD_W - 70 || y < 70 || y > WORLD_H - 70) continue;
-      if (isPointInSafeZone(x, y, 42)) continue;
-      if (circleHitsObstacle(x, y, cfg.radius + 8)) continue;
-      return { x, y, quadrant: quad };
+    if (fixedSpot && !isPointInSafeZone(fixedSpot.x, fixedSpot.y, 45) && !circleHitsObstacle(fixedSpot.x, fixedSpot.y, cfg.radius + 8)) {
+      return { x: fixedSpot.x, y: fixedSpot.y, side: prevSide >= 0 ? prevSide : 0 };
     }
-    return { x: 450, y: 450, quadrant: 0 };
+
+    const bands = {
+      slime_E: { min: 55, max: 250 },
+      slime_D: { min: 230, max: 460 },
+      spider_E: { min: 400, max: 900 },
+    };
+    const band = bands[typeKey] || bands.slime_E;
+    const sides = [0, 1, 2, 3].filter((s) => s !== prevSide);
+    const chosenSide = sides[Math.floor(Math.random() * sides.length)];
+
+    for (let t = 0; t < 80; t += 1) {
+      const side = t < 50 ? chosenSide : Math.floor(Math.random() * 4);
+      let x = 0;
+      let y = 0;
+
+      if (side === 0) {
+        // West side
+        x = 90 + Math.random() * (SAFE_ZONE.x - 140);
+        y = 90 + Math.random() * (WORLD_H - 180);
+      } else if (side === 1) {
+        // East side
+        x = SAFE_ZONE.x + SAFE_ZONE.w + 50 + Math.random() * (WORLD_W - (SAFE_ZONE.x + SAFE_ZONE.w) - 140);
+        y = 90 + Math.random() * (WORLD_H - 180);
+      } else if (side === 2) {
+        // North side
+        x = 90 + Math.random() * (WORLD_W - 180);
+        y = 90 + Math.random() * (SAFE_ZONE.y - 140);
+      } else {
+        // South side
+        x = 90 + Math.random() * (WORLD_W - 180);
+        y = SAFE_ZONE.y + SAFE_ZONE.h + 50 + Math.random() * (WORLD_H - (SAFE_ZONE.y + SAFE_ZONE.h) - 140);
+      }
+
+      const dOut = distanceOutsideSafeZone(x, y);
+      if (dOut < band.min || dOut > band.max) continue;
+      if (isPointInSafeZone(x, y, cfg.radius + 32)) continue;
+      if (circleHitsObstacle(x, y, cfg.radius + 8)) continue;
+      return { x, y, side };
+    }
+
+    // Safe fallback along each of the 4 outer corners
+    const fallbacks = [
+      { x: 260, y: 260, side: 0 },
+      { x: WORLD_W - 260, y: 260, side: 1 },
+      { x: 260, y: WORLD_H - 260, side: 2 },
+      { x: WORLD_W - 260, y: WORLD_H - 260, side: 3 },
+    ];
+    return fallbacks[Math.floor(Math.random() * fallbacks.length)];
   }
 
   initMobs() {
     this.mobs.clear();
-    const roster = [
-      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
-      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
-      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
-    ];
-    for (const r of roster) {
-      const cfg = MOB_TYPES[r.typeKey];
-      const spot = this.pickWildernessSpot(r.typeKey, -1);
-      const id = `${r.typeKey}_${r.idx}`;
+    const now = Date.now();
+
+    // 4 guaranteed E-tier Slimes right outside the 4 town gates
+    GATE_SLIME_SPOTS.forEach((spot, i) => {
+      const cfg = MOB_TYPES.slime_E;
+      const id = `slime_E_gate_${i + 1}`;
       this.mobs.set(id, {
         id,
-        typeKey: r.typeKey,
+        typeKey: "slime_E",
         kind: cfg.kind,
         tier: cfg.tier,
-        quadrant: spot.quadrant,
+        side: i,
+        fixedHome: spot,
         x: spot.x,
         y: spot.y,
         vx: 0,
@@ -442,18 +510,61 @@ export class ArenaRoom {
         nextRegenAt: 0,
         wanderX: spot.x,
         wanderY: spot.y,
-        nextWanderAt: Date.now() + 900 + r.idx * 450,
+        nextWanderAt: now + 1200 + i * 400,
+        respawnAt: 0,
+        seenHits: new Set(),
+      });
+    });
+
+    // Additional wilderness roster (6 random E slimes, 8 D slimes, 6 E spiders = 24 mobs total)
+    const roster = [
+      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
+      ...Array.from({ length: 8 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
+      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
+    ];
+
+    for (const r of roster) {
+      const cfg = MOB_TYPES[r.typeKey];
+      const spot = this.pickWildernessSpot(r.typeKey, -1, null);
+      const id = `${r.typeKey}_${r.idx}`;
+      this.mobs.set(id, {
+        id,
+        typeKey: r.typeKey,
+        kind: cfg.kind,
+        tier: cfg.tier,
+        side: spot.side,
+        fixedHome: null,
+        x: spot.x,
+        y: spot.y,
+        vx: 0,
+        vy: 0,
+        hp: cfg.maxHp,
+        maxHp: cfg.maxHp,
+        alive: true,
+        aggro: false,
+        lastAttackAt: 0,
+        lastWebAt: 0,
+        nextRegenAt: 0,
+        wanderX: spot.x,
+        wanderY: spot.y,
+        nextWanderAt: now + 900 + r.idx * 350,
         respawnAt: 0,
         seenHits: new Set(),
       });
     }
   }
 
+  // Uses standard WebSocket API + setInterval while clients remain connected
   ensureTickLoop() {
+    if (this.mobs.size === 0) this.initMobs();
     if (this.tickTimer) return;
     this.lastTickAt = Date.now();
     this.tickTimer = setInterval(() => {
-      try { this.tick(); } catch {}
+      try {
+        this.tick();
+      } catch {
+        // Keep tick loop alive on transient errors
+      }
     }, MOB_TICK_MS);
   }
 
@@ -468,7 +579,9 @@ export class ArenaRoom {
     const raw = JSON.stringify(payload);
     for (const [sock] of this.sessions.entries()) {
       if (sock !== exclude) {
-        try { sock.send(raw); } catch {}
+        try {
+          sock.send(raw);
+        } catch {}
       }
     }
   }
@@ -477,17 +590,19 @@ export class ArenaRoom {
     if (!sock) return;
     cleanupHotbar(meta);
     try {
-      sock.send(JSON.stringify({
-        type: "inventory_sync",
-        classId: meta.classId,
-        wizardUnlocked: Boolean(meta.wizardUnlocked),
-        level: meta.level,
-        xp: meta.xp,
-        coins: ceilCoins(meta.coins),
-        inventory: meta.inventory,
-        equipped: meta.equipped,
-        hotbar: meta.hotbar,
-      }));
+      sock.send(
+        JSON.stringify({
+          type: "inventory_sync",
+          classId: meta.classId,
+          wizardUnlocked: Boolean(meta.wizardUnlocked),
+          level: meta.level,
+          xp: meta.xp,
+          coins: ceilCoins(meta.coins),
+          inventory: meta.inventory,
+          equipped: meta.equipped,
+          hotbar: meta.hotbar,
+        })
+      );
     } catch {}
   }
 
@@ -603,15 +718,17 @@ export class ArenaRoom {
       const xpGained = qualifiers.length === 1 ? rewardPool : Math.floor(rewardPool * shareRatio);
       if (xpGained > 0 || q.isKiller) {
         try {
-          q.sock.send(JSON.stringify({
-            type: "kill_reward",
-            victimId: victimMeta.clientId,
-            victimName: victimMeta.username,
-            xpGained,
-            sharePct,
-            isAssist: !q.isKiller,
-            t: now,
-          }));
+          q.sock.send(
+            JSON.stringify({
+              type: "kill_reward",
+              victimId: victimMeta.clientId,
+              victimName: victimMeta.username,
+              xpGained,
+              sharePct,
+              isAssist: !q.isKiller,
+              t: now,
+            })
+          );
         } catch {}
       }
     }
@@ -659,17 +776,19 @@ export class ArenaRoom {
     if (sock) {
       this.sendInvSync(sock, meta);
       try {
-        sock.send(JSON.stringify({
-          type: "death_resolved",
-          prevLevel,
-          lostTotalXp: rewardPool,
-          keptTotalXp,
-          keptLevel: keptProg.level,
-          keptXp: keptProg.xp,
-          keptCoins,
-          droppedCoins,
-          resetToStarterPick: wasWizard,
-        }));
+        sock.send(
+          JSON.stringify({
+            type: "death_resolved",
+            prevLevel,
+            lostTotalXp: rewardPool,
+            keptTotalXp,
+            keptLevel: keptProg.level,
+            keptXp: keptProg.xp,
+            keptCoins,
+            droppedCoins,
+            resetToStarterPick: wasWizard,
+          })
+        );
       } catch {}
     }
 
@@ -728,7 +847,6 @@ export class ArenaRoom {
       if (len < 0.05) continue;
       const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (cxDir / len) * step));
       const ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (cyDir / len) * step));
-      // Mobs can NEVER enter the Safe Zone
       if (isPointInSafeZone(nx, ny, radius + 8)) continue;
       if (!circleHitsObstacle(nx, ny, radius + 2)) {
         m.x = nx;
@@ -743,11 +861,12 @@ export class ArenaRoom {
   }
 
   tick() {
+    if (this.mobs.size === 0) this.initMobs();
     const now = Date.now();
     const dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
 
-    // Safe Zone Healing: 10% of max HP every 1 second for alive players inside town
+    // Safe Zone Healing: 10% max HP every 1 second
     for (const [sock, pm] of this.sessions.entries()) {
       if (pm.isDead) continue;
       if (isPointInSafeZone(pm.x + 16, pm.y + 20, 0) && pm.hp < pm.maxHp && now - (pm.lastSafeHealAt || 0) >= 1000) {
@@ -779,9 +898,9 @@ export class ArenaRoom {
       const cfg = MOB_TYPES[m.typeKey] || MOB_TYPES.slime_E;
       if (!m.alive) {
         if (now >= m.respawnAt) {
-          const spot = this.pickWildernessSpot(m.typeKey, m.quadrant);
+          const spot = this.pickWildernessSpot(m.typeKey, m.side, m.fixedHome);
           m.alive = true;
-          m.quadrant = spot.quadrant;
+          m.side = spot.side;
           m.x = spot.x;
           m.y = spot.y;
           m.hp = cfg.maxHp;
@@ -808,7 +927,6 @@ export class ArenaRoom {
         }
       }
 
-      // Target closest alive player outside Safe Zone & spawn shield
       let tSock = null;
       let tMeta = null;
       let best = cfg.aggroRadius;
@@ -829,7 +947,6 @@ export class ArenaRoom {
         const dy = tMeta.y + 20 - m.y;
         const dist = Math.hypot(dx, dy);
 
-        // Spider Web Trap (60-second cooldown, traps player until they deal 10 dmg)
         if (cfg.canWeb && dist <= SPIDER_WEB_RANGE && (tMeta.webHp || 0) <= 0 && now - (m.lastWebAt || 0) >= SPIDER_WEB_COOLDOWN_MS) {
           m.lastWebAt = now;
           tMeta.webHp = SPIDER_WEB_HP;
@@ -844,7 +961,10 @@ export class ArenaRoom {
         }
 
         if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius);
-        else { m.vx = 0; m.vy = 0; }
+        else {
+          m.vx = 0;
+          m.vy = 0;
+        }
 
         if (dist <= cfg.attackRange && now - m.lastAttackAt >= cfg.attackCooldownMs) {
           m.lastAttackAt = now;
@@ -859,22 +979,26 @@ export class ArenaRoom {
       } else {
         m.aggro = false;
         if (now >= m.nextWanderAt) {
-          const spot = this.pickWildernessSpot(m.typeKey, -1);
-          m.wanderX = Math.max(60, Math.min(WORLD_W - 60, m.x + (Math.random() - 0.5) * 180));
-          m.wanderY = Math.max(60, Math.min(WORLD_H - 60, m.y + (Math.random() - 0.5) * 180));
-          if (isPointInSafeZone(m.wanderX, m.wanderY, 40)) {
-            m.wanderX = spot.x;
-            m.wanderY = spot.y;
+          const anchorX = m.fixedHome ? m.fixedHome.x : m.x;
+          const anchorY = m.fixedHome ? m.fixedHome.y : m.y;
+          const range = m.fixedHome ? 80 : 180;
+          const candX = Math.max(70, Math.min(WORLD_W - 70, anchorX + (Math.random() - 0.5) * range * 2));
+          const candY = Math.max(70, Math.min(WORLD_H - 70, anchorY + (Math.random() - 0.5) * range * 2));
+          if (!isPointInSafeZone(candX, candY, cfg.radius + 20) && !circleHitsObstacle(candX, candY, cfg.radius + 8)) {
+            m.wanderX = candX;
+            m.wanderY = candY;
           }
           m.nextWanderAt = now + 2600 + Math.random() * 2400;
         }
         const dx = m.wanderX - m.x;
         const dy = m.wanderY - m.y;
         if (Math.hypot(dx, dy) > 8) this.moveMobWithAvoidance(m, dx, dy, cfg.speed * 0.45, dt, cfg.radius);
-        else { m.vx = 0; m.vy = 0; }
+        else {
+          m.vx = 0;
+          m.vy = 0;
+        }
       }
 
-      // Soft separation between mobs
       for (const o of this.mobs.values()) {
         if (!o.alive || o.id === m.id) continue;
         const sx = m.x - o.x;
@@ -956,8 +1080,15 @@ export class ArenaRoom {
   }
 
   async fetch(request) {
-    if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const url = new URL(request.url);
+    if (url.pathname === "/status") {
+      if (this.mobs.size === 0) this.initMobs();
+      let alive = 0;
+      for (const m of this.mobs.values()) if (m.alive) alive += 1;
+      return jsonResponse({ ok: true, version: "v3", totalMobs: this.mobs.size, aliveMobs: alive, players: this.sessions.size });
+    }
+
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48);
     const accountId = String(url.searchParams.get("accountId") || "").slice(0, 64);
     const username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
@@ -997,8 +1128,8 @@ export class ArenaRoom {
       vy: 0,
       hp: pendingDeath ? 0 : 100,
       maxHp: 100,
-      level: pendingDeath ? (pendingDeath.keptLevel || 1) : 1,
-      xp: pendingDeath ? (pendingDeath.keptXp || 0) : 0,
+      level: pendingDeath ? pendingDeath.keptLevel || 1 : 1,
+      xp: pendingDeath ? pendingDeath.keptXp || 0 : 0,
       coins: pendingDeath ? ceilCoins(pendingDeath.keptCoins) : 0,
       wizardUnlocked: false,
       inventory: [],
@@ -1036,26 +1167,32 @@ export class ArenaRoom {
       if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
     }
 
-    server.send(JSON.stringify({
-      type: "snapshot",
-      players: playersSnap,
-      mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
-      coins: [...this.coins.values()].map((c) => this.serializeCoin(c)),
-      items: [...this.items.values()].map((d) => this.serializeItem(d)),
-    }));
+    server.send(
+      JSON.stringify({
+        type: "snapshot",
+        serverVersion: "v3",
+        mobCount: this.mobs.size,
+        players: playersSnap,
+        mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
+        coins: [...this.coins.values()].map((c) => this.serializeCoin(c)),
+        items: [...this.items.values()].map((d) => this.serializeItem(d)),
+      })
+    );
 
     if (pendingDeath) {
-      server.send(JSON.stringify({
-        type: "combat_log_death",
-        lostLevel: pendingDeath.lostLevel || 1,
-        lostTotalXp: pendingDeath.lostTotalXp || 0,
-        keptLevel: pendingDeath.keptLevel || 1,
-        keptXp: pendingDeath.keptXp || 0,
-        keptCoins: ceilCoins(pendingDeath.keptCoins),
-        droppedCoins: ceilCoins(pendingDeath.droppedCoins),
-        killerName: pendingDeath.killerName || "PvP/Combat",
-        resetToStarterPick: Boolean(pendingDeath.resetToStarterPick),
-      }));
+      server.send(
+        JSON.stringify({
+          type: "combat_log_death",
+          lostLevel: pendingDeath.lostLevel || 1,
+          lostTotalXp: pendingDeath.lostTotalXp || 0,
+          keptLevel: pendingDeath.keptLevel || 1,
+          keptXp: pendingDeath.keptXp || 0,
+          keptCoins: ceilCoins(pendingDeath.keptCoins),
+          droppedCoins: ceilCoins(pendingDeath.droppedCoins),
+          killerName: pendingDeath.killerName || "PvP/Combat",
+          resetToStarterPick: Boolean(pendingDeath.resetToStarterPick),
+        })
+      );
     }
 
     server.addEventListener("message", (event) => {
@@ -1071,7 +1208,11 @@ export class ArenaRoom {
       }
 
       let msg;
-      try { msg = JSON.parse(String(event.data || "")); } catch { return; }
+      try {
+        msg = JSON.parse(String(event.data || ""));
+      } catch {
+        return;
+      }
       if (!msg?.type) return;
 
       if (msg.type === "ping") {
@@ -1104,10 +1245,12 @@ export class ArenaRoom {
 
         if (nextCls === "wizard" && !meta.wizardUnlocked) {
           if (meta.level < WIZARD_UNLOCK_LEVEL || meta.coins < WIZARD_UNLOCK_COINS) {
-            server.send(JSON.stringify({
-              type: "class_error",
-              message: `Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`,
-            }));
+            server.send(
+              JSON.stringify({
+                type: "class_error",
+                message: `Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`,
+              })
+            );
             return;
           }
           meta.coins = ceilCoins(meta.coins - WIZARD_UNLOCK_COINS);
@@ -1173,12 +1316,14 @@ export class ArenaRoom {
         }
 
         this.sendInvSync(server, meta);
-        server.send(JSON.stringify({
-          type: "store_result",
-          ok: true,
-          itemId,
-          message: def.type === "consumable" ? "Purchased Health Potion! Added to hotbar." : "Purchased and equipped!",
-        }));
+        server.send(
+          JSON.stringify({
+            type: "store_result",
+            ok: true,
+            itemId,
+            message: def.type === "consumable" ? "Purchased Health Potion! Added to hotbar." : "Purchased and equipped!",
+          })
+        );
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
         return;
       }
@@ -1333,14 +1478,12 @@ export class ArenaRoom {
 
       if (msg.type === "state") {
         if (meta.isDead) return;
-        // If webbed, lock player position
         if ((meta.webHp || 0) > 0) {
           meta.vx = 0;
           meta.vy = 0;
         } else {
           let tx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, Number(msg.x) || meta.x));
           let ty = Math.max(WORLD_BOUNDS.minY, Math.min(WORLD_BOUNDS.maxY, Number(msg.y) || meta.y));
-          // Prevent combat-tagged players from entering the Safe Zone
           if (now < (meta.combatUntil || 0) && isPointInSafeZone(tx + 16, ty + 20, 4)) {
             const pushed = pushPointOutOfSafeZone(tx + 16, ty + 20, 14);
             tx = pushed.x - 16;
@@ -1378,23 +1521,26 @@ export class ArenaRoom {
 
       if (msg.type === "projectile") {
         if (meta.isDead || shieldedSelf || meta.block || selfInSafeZone || ++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
-        this.broadcast({
-          type: "projectile",
-          ownerId: meta.clientId,
-          kind: msg.kind === "arcane_bolt" ? "arcane_bolt" : "arrow",
-          x: Number(msg.x) || meta.x,
-          y: Number(msg.y) || meta.y,
-          vx: Number(msg.vx) || 0,
-          vy: Number(msg.vy) || 0,
-          angle: Number(msg.angle) || 0,
-          damage: Math.max(0, Math.min(25, Number(msg.damage) || 3)),
-          damageType: msg.damageType === "magical" ? "magical" : "physical",
-          radius: Number(msg.radius) || 5,
-          splashRadius: Number(msg.splashRadius) || 0,
-          traveled: 0,
-          maxDist: Math.max(20, Math.min(440, Number(msg.maxDist) || 200)),
-          t: now,
-        }, server);
+        this.broadcast(
+          {
+            type: "projectile",
+            ownerId: meta.clientId,
+            kind: msg.kind === "arcane_bolt" ? "arcane_bolt" : "arrow",
+            x: Number(msg.x) || meta.x,
+            y: Number(msg.y) || meta.y,
+            vx: Number(msg.vx) || 0,
+            vy: Number(msg.vy) || 0,
+            angle: Number(msg.angle) || 0,
+            damage: Math.max(0, Math.min(25, Number(msg.damage) || 3)),
+            damageType: msg.damageType === "magical" ? "magical" : "physical",
+            radius: Number(msg.radius) || 5,
+            splashRadius: Number(msg.splashRadius) || 0,
+            traveled: 0,
+            maxDist: Math.max(20, Math.min(440, Number(msg.maxDist) || 200)),
+            t: now,
+          },
+          server
+        );
         return;
       }
 
@@ -1457,16 +1603,18 @@ export class ArenaRoom {
         target.meta.lastAttackerName = meta.username;
         target.meta.lastAttackerAt = now;
 
-        target.sock.send(JSON.stringify({
-          type: "hit",
-          hitId,
-          attackerId: meta.clientId,
-          attackerName: meta.username,
-          targetId: target.meta.clientId,
-          amount: Math.max(0.5, Math.min(25, Number(msg.amount) || 1)),
-          damageType: msg.damageType === "magical" ? "magical" : "physical",
-          t: now,
-        }));
+        target.sock.send(
+          JSON.stringify({
+            type: "hit",
+            hitId,
+            attackerId: meta.clientId,
+            attackerName: meta.username,
+            targetId: target.meta.clientId,
+            amount: Math.max(0.5, Math.min(25, Number(msg.amount) || 1)),
+            damageType: msg.damageType === "magical" ? "magical" : "physical",
+            t: now,
+          })
+        );
         return;
       }
 
@@ -1483,16 +1631,18 @@ export class ArenaRoom {
         const attacker = this.findByClientId(attackerId);
         if (!attacker) return;
         try {
-          attacker.sock.send(JSON.stringify({
-            type: "hit_result",
-            hitId: String(msg.hitId || "").slice(0, 64),
-            targetId: meta.clientId,
-            finalDamage: finalDmg,
-            blockedPct: Math.max(0, Math.min(35, Math.round(Number(msg.blockedPct) || 0))),
-            damageType: msg.damageType === "magical" ? "magical" : "physical",
-            x: Number(msg.x) || meta.x,
-            y: Number(msg.y) || meta.y,
-          }));
+          attacker.sock.send(
+            JSON.stringify({
+              type: "hit_result",
+              hitId: String(msg.hitId || "").slice(0, 64),
+              targetId: meta.clientId,
+              finalDamage: finalDmg,
+              blockedPct: Math.max(0, Math.min(35, Math.round(Number(msg.blockedPct) || 0))),
+              damageType: msg.damageType === "magical" ? "magical" : "physical",
+              x: Number(msg.x) || meta.x,
+              y: Number(msg.y) || meta.y,
+            })
+          );
         } catch {}
       }
     });
