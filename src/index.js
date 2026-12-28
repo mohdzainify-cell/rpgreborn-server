@@ -5,6 +5,17 @@ const MAX_SPEED_PX_PER_SEC = 280;
 const SPAWN_SHIELD_MS = 3000;
 const ARENA_BOUNDS = { minX: 24, maxX: 936, minY: 56, maxY: 512 };
 
+function getTotalXp(level, xp) {
+  const safeLevel = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
+  let total = 0;
+  let req = 25;
+  for (let l = 1; l < safeLevel; l += 1) {
+    total += req;
+    req = Math.round(req * 1.4);
+  }
+  return total + Math.max(0, Math.floor(Number(xp) || 0));
+}
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -71,8 +82,8 @@ export class ArenaRoom {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.sessions = new Map(); // socket -> session metadata
-    this.accountSockets = new Map(); // accountId -> socket
+    this.sessions = new Map();
+    this.accountSockets = new Map();
   }
 
   broadcast(payload, excludeSocket = null) {
@@ -85,6 +96,13 @@ export class ArenaRoom {
         // Ignore closed sockets during fanout
       }
     }
+  }
+
+  findSocketByClientId(clientId) {
+    for (const [sock, m] of this.sessions.entries()) {
+      if (m.clientId === clientId) return { sock, meta: m };
+    }
+    return null;
   }
 
   cleanupSocket(socket) {
@@ -109,6 +127,8 @@ export class ArenaRoom {
       vy: meta.vy,
       hp: meta.hp,
       maxHp: meta.maxHp,
+      level: meta.level,
+      dead: meta.isDead,
       facing: meta.facing,
       classId: meta.classId,
       walkPhase: meta.walkPhase,
@@ -116,7 +136,7 @@ export class ArenaRoom {
       useAimAngle: meta.useAimAngle,
       swingTimer: meta.swingTimer,
       block: meta.block,
-      spawnProtected: now - meta.joinedAt < SPAWN_SHIELD_MS,
+      spawnProtected: !meta.isDead && now - meta.joinedAt < SPAWN_SHIELD_MS,
       t: now,
     };
   }
@@ -169,6 +189,9 @@ export class ArenaRoom {
       vy: 0,
       hp: 100,
       maxHp: 100,
+      level: 1,
+      xp: 0,
+      isDead: false,
       facing: "right",
       classId: "basic_swordsman",
       walkPhase: 0,
@@ -221,7 +244,61 @@ export class ArenaRoom {
 
       const shieldedSelf = now - meta.joinedAt < SPAWN_SHIELD_MS;
 
+      if (msg.type === "respawn") {
+        meta.isDead = false;
+        meta.joinedAt = now;
+        meta.x = 200;
+        meta.y = 256;
+        meta.vx = 0;
+        meta.vy = 0;
+        meta.hp = meta.maxHp || 100;
+        meta.level = 1;
+        meta.xp = 0;
+        meta.block = false;
+        meta.lastMoveAt = now;
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        return;
+      }
+
+      if (msg.type === "died") {
+        if (meta.isDead) return;
+        const reportedTotal = Math.max(0, Math.floor(Number(msg.totalXp) || 0));
+        const serverTotal = getTotalXp(meta.level, meta.xp);
+        const safeTotal = Math.min(reportedTotal, serverTotal);
+        const xpGained = Math.floor(safeTotal * 0.5);
+
+        meta.isDead = true;
+        meta.hp = 0;
+        meta.vx = 0;
+        meta.vy = 0;
+        meta.block = false;
+        meta.level = 1;
+        meta.xp = 0;
+
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+
+        const killerId = String(msg.killerId || "");
+        if (killerId && killerId !== meta.clientId) {
+          const killer = this.findSocketByClientId(killerId);
+          if (killer) {
+            try {
+              killer.sock.send(JSON.stringify({
+                type: "kill_reward",
+                victimId: meta.clientId,
+                victimName: meta.username,
+                xpGained,
+                t: now,
+              }));
+            } catch {
+              // Ignore closed killer socket
+            }
+          }
+        }
+        return;
+      }
+
       if (msg.type === "state") {
+        if (meta.isDead) return;
         const targetX = Math.max(ARENA_BOUNDS.minX, Math.min(ARENA_BOUNDS.maxX, Number(msg.x) || meta.x));
         const targetY = Math.max(ARENA_BOUNDS.minY, Math.min(ARENA_BOUNDS.maxY, Number(msg.y) || meta.y));
         const dtSec = Math.max(0.02, Math.min(1.0, (now - meta.lastMoveAt) / 1000));
@@ -241,8 +318,10 @@ export class ArenaRoom {
         meta.username = String(msg.username || meta.username).trim().slice(0, 20) || meta.username;
         meta.vx = Number(msg.vx) || 0;
         meta.vy = Number(msg.vy) || 0;
-        meta.hp = Number(msg.hp) || 100;
+        meta.hp = Math.max(0, Math.min(meta.maxHp, Number(msg.hp) || 0));
         meta.maxHp = Number(msg.maxHp) || 100;
+        meta.level = Math.max(1, Math.min(999, Math.floor(Number(msg.level) || 1)));
+        meta.xp = Math.max(0, Math.floor(Number(msg.xp) || 0));
         meta.facing = String(msg.facing || "right").slice(0, 10);
         meta.classId = String(msg.classId || "basic_swordsman").slice(0, 24);
         meta.walkPhase = Number(msg.walkPhase) || 0;
@@ -256,7 +335,7 @@ export class ArenaRoom {
       }
 
       if (msg.type === "projectile") {
-        if (shieldedSelf) return;
+        if (meta.isDead || shieldedSelf || meta.block) return;
         meta.attackCount += 1;
         if (meta.attackCount > MAX_ATTACKS_PER_SEC) return;
         this.broadcast({
@@ -280,7 +359,8 @@ export class ArenaRoom {
       }
 
       if (msg.type === "hit") {
-        if (shieldedSelf) return;
+        if (meta.isDead || shieldedSelf) return;
+        if (msg.hitKind === "melee" && meta.block) return;
         meta.attackCount += 1;
         if (meta.attackCount > MAX_ATTACKS_PER_SEC) return;
         const hitId = String(msg.hitId || "").slice(0, 64);
@@ -288,20 +368,38 @@ export class ArenaRoom {
         meta.seenHits.add(hitId);
         if (meta.seenHits.size > 200) meta.seenHits.clear();
 
-        const targetId = String(msg.targetId || "");
-        for (const [targetSock, targetMeta] of this.sessions.entries()) {
-          if (targetMeta.clientId === targetId) {
-            if (now - targetMeta.joinedAt < SPAWN_SHIELD_MS) return;
-            targetSock.send(JSON.stringify({
-              type: "hit",
-              attackerId: meta.clientId,
-              targetId,
-              amount: Math.max(0.5, Math.min(25, Number(msg.amount) || 3)),
-              damageType: msg.damageType === "magical" ? "magical" : "physical",
-              t: now,
-            }));
-            break;
-          }
+        const target = this.findSocketByClientId(String(msg.targetId || ""));
+        if (!target || target.meta.isDead) return;
+        if (now - target.meta.joinedAt < SPAWN_SHIELD_MS) return;
+
+        target.sock.send(JSON.stringify({
+          type: "hit",
+          hitId,
+          attackerId: meta.clientId,
+          attackerName: meta.username,
+          targetId: target.meta.clientId,
+          amount: Math.max(0.5, Math.min(25, Number(msg.amount) || 3)),
+          damageType: msg.damageType === "magical" ? "magical" : "physical",
+          t: now,
+        }));
+        return;
+      }
+
+      if (msg.type === "hit_result") {
+        const attacker = this.findSocketByClientId(String(msg.attackerId || ""));
+        if (!attacker) return;
+        try {
+          attacker.sock.send(JSON.stringify({
+            type: "hit_result",
+            targetId: meta.clientId,
+            finalDamage: Math.max(0, Math.min(25, Number(msg.finalDamage) || 0)),
+            blockedPct: Math.max(0, Math.min(85, Math.round(Number(msg.blockedPct) || 0))),
+            damageType: msg.damageType === "magical" ? "magical" : "physical",
+            x: Number(msg.x) || meta.x,
+            y: Number(msg.y) || meta.y,
+          }));
+        } catch {
+          // Ignore closed attacker socket
         }
       }
     });
