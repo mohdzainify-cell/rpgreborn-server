@@ -7,11 +7,11 @@ const COMBAT_TAG_MS = 30000;
 const ASSIST_WINDOW_MS = 12000;
 const ASSIST_MIN_HITS = 2;
 const MOB_TICK_MS = 100;
-const MOB_RESPAWN_MS = 8500;
+const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
 const SPIDER_WEB_COOLDOWN_MS = 60000;
 const SPIDER_WEB_HP = 10;
-const SPIDER_WEB_RANGE = 165;
+const SPIDER_WEB_RANGE = 88;
 const DROP_EXPIRE_MS = 60000;
 const SELF_DROP_IGNORE_MS = 2200;
 const PICKUP_DIST = 30;
@@ -22,54 +22,63 @@ const POTION_HEAL_AMOUNT = 25;
 const WIZARD_UNLOCK_LEVEL = 10;
 const WIZARD_UNLOCK_COINS = 100;
 
-const WORLD_W = 2800;
-const WORLD_H = 1800;
+const WORLD_W = 4200;
+const WORLD_H = 2700;
 const WORLD_BOUNDS = { minX: 44, maxX: WORLD_W - 76, minY: 44, maxY: WORLD_H - 84 };
-const SAFE_ZONE = { x: 920, y: 630, w: 960, h: 540 };
-const SPAWN_POS = { x: 1384, y: 880 };
+const SAFE_ZONE = { x: 1620, y: 1080, w: 960, h: 540 };
+const TOWN_CENTER = { x: 2100, y: 1350 };
+const SPAWN_POS = { x: 2084, y: 1396 };
 
-// Solid buildings, trees, rocks, and outside training dummy (matches gameData.js exactly)
+// Solid buildings, Quest Master board, trees, rocks, and outside training dummy (matches gameData.js)
 const SOLID_OBSTACLES = [
   // Weapon Shop & Potion Shop buildings inside Safe Zone
-  { x: 1090, y: 745, w: 96, h: 68 },
-  { x: 1614, y: 745, w: 96, h: 68 },
+  { x: 1790, y: 1195, w: 96, h: 68 },
+  { x: 2314, y: 1195, w: 96, h: 68 },
+  // Quest Master Guild Board stand
+  { x: 1898, y: 1460, w: 84, h: 42 },
   // Town decorative trees
-  { x: 1004, y: 722, w: 28, h: 18 },
-  { x: 1768, y: 722, w: 28, h: 18 },
-  { x: 1014, y: 1072, w: 28, h: 18 },
-  { x: 1758, y: 1072, w: 28, h: 18 },
+  { x: 1704, y: 1172, w: 28, h: 18 },
+  { x: 2468, y: 1172, w: 28, h: 18 },
+  { x: 1714, y: 1522, w: 28, h: 18 },
+  { x: 2458, y: 1522, w: 28, h: 18 },
   // Training dummy outside East Town Gate
-  { x: 1948, y: 904, w: 16, h: 16 },
+  { x: 2648, y: 1354, w: 16, h: 16 },
   // Wilderness trees
-  { x: 564, y: 422, w: 28, h: 18 },
-  { x: 424, y: 912, w: 28, h: 18 },
-  { x: 644, y: 1392, w: 28, h: 18 },
-  { x: 1184, y: 312, w: 28, h: 18 },
-  { x: 1624, y: 292, w: 28, h: 18 },
-  { x: 2184, y: 442, w: 28, h: 18 },
-  { x: 2344, y: 922, w: 28, h: 18 },
-  { x: 2144, y: 1382, w: 28, h: 18 },
-  { x: 1224, y: 1462, w: 28, h: 18 },
-  { x: 1644, y: 1482, w: 28, h: 18 },
-  { x: 284, y: 282, w: 28, h: 18 },
-  { x: 2484, y: 262, w: 28, h: 18 },
-  { x: 264, y: 1522, w: 28, h: 18 },
-  { x: 2464, y: 1512, w: 28, h: 18 },
+  { x: 444, y: 412, w: 28, h: 18 },
+  { x: 1044, y: 372, w: 28, h: 18 },
+  { x: 1864, y: 332, w: 28, h: 18 },
+  { x: 2464, y: 362, w: 28, h: 18 },
+  { x: 3264, y: 432, w: 28, h: 18 },
+  { x: 3764, y: 492, w: 28, h: 18 },
+  { x: 584, y: 1052, w: 28, h: 18 },
+  { x: 1204, y: 992, w: 28, h: 18 },
+  { x: 3044, y: 972, w: 28, h: 18 },
+  { x: 3664, y: 1232, w: 28, h: 18 },
+  { x: 504, y: 1752, w: 28, h: 18 },
+  { x: 1244, y: 1832, w: 28, h: 18 },
+  { x: 3004, y: 1852, w: 28, h: 18 },
+  { x: 3724, y: 1892, w: 28, h: 18 },
+  { x: 664, y: 2292, w: 28, h: 18 },
+  { x: 1544, y: 2352, w: 28, h: 18 },
+  { x: 2684, y: 2332, w: 28, h: 18 },
+  { x: 3504, y: 2312, w: 28, h: 18 },
   // Wilderness rocks
-  { x: 755, y: 729, w: 24, h: 12 },
-  { x: 2046, y: 700, w: 26, h: 12 },
-  { x: 1405, y: 439, w: 24, h: 12 },
-  { x: 1386, y: 1340, w: 26, h: 12 },
-  { x: 505, y: 1189, w: 24, h: 12 },
-  { x: 2286, y: 1190, w: 26, h: 12 },
+  { x: 1365, y: 1189, w: 24, h: 12 },
+  { x: 2826, y: 1150, w: 26, h: 12 },
+  { x: 2185, y: 749, w: 24, h: 12 },
+  { x: 1986, y: 1970, w: 26, h: 12 },
+  { x: 865, y: 1589, w: 24, h: 12 },
+  { x: 3346, y: 1570, w: 26, h: 12 },
+  { x: 885, y: 669, w: 24, h: 12 },
+  { x: 3326, y: 690, w: 26, h: 12 },
 ];
 
-// Guaranteed E-tier slime home spots right outside each of the 4 town gates
+// 4 guaranteed E-tier Slime spawns outside the 4 town gates (160 px clear of Safe Zone border)
 const GATE_SLIME_SPOTS = [
-  { x: 2025, y: 915 }, // East Gate
-  { x: 805, y: 900 },  // West Gate
-  { x: 1400, y: 530 }, // North Gate
-  { x: 1400, y: 1275 }, // South Gate
+  { x: 2740, y: 1355 }, // East Gate
+  { x: 1460, y: 1350 }, // West Gate
+  { x: 2100, y: 920 },  // North Gate
+  { x: 2100, y: 1780 }, // South Gate
 ];
 
 const CLASSES = {
@@ -80,9 +89,9 @@ const CLASSES = {
 
 const ITEM_DEFS = {
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
-  stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop" },
+  stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 20, shop: "weapon_shop" },
   wooden_bow: { type: "weapon", classReq: "archer" },
-  reinforced_bow: { type: "weapon", classReq: "archer", price: 35, shop: "weapon_shop" },
+  reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop" },
   oak_staff: { type: "weapon", classReq: "wizard" },
   swordsman_leather: { type: "armor", classReq: "basic_swordsman" },
   archer_leather: { type: "armor", classReq: "archer" },
@@ -104,13 +113,14 @@ const MOB_TYPES = {
     label: "[E] Slime",
     maxHp: 25,
     damage: 3,
-    xpReward: 8,
+    xpReward: 10,
     coinDrop: 1,
     speed: 42,
-    aggroRadius: 185,
+    aggroRadius: 180,
     attackRange: 38,
     attackCooldownMs: 1400,
     radius: 13,
+    minSafeZoneDist: 40,
   },
   slime_D: {
     kind: "slime",
@@ -118,13 +128,14 @@ const MOB_TYPES = {
     label: "[D] Slime",
     maxHp: 55,
     damage: 6,
-    xpReward: 22,
+    xpReward: 26,
     coinDrop: 3,
     speed: 52,
-    aggroRadius: 220,
+    aggroRadius: 215,
     attackRange: 40,
     attackCooldownMs: 1300,
     radius: 16,
+    minSafeZoneDist: 180,
   },
   spider_E: {
     kind: "spider",
@@ -132,14 +143,58 @@ const MOB_TYPES = {
     label: "[E] Spider",
     maxHp: 45,
     damage: 7,
-    xpReward: 28,
-    coinDrop: 4,
+    xpReward: 40,
+    coinDrop: 6,
     speed: 68,
-    aggroRadius: 300,
+    aggroRadius: 245,
     attackRange: 42,
     attackCooldownMs: 1200,
     radius: 15,
+    minSafeZoneDist: 420,
     canWeb: true,
+  },
+};
+
+const QUEST_DEFS = {
+  slime_hunt_1: {
+    id: "slime_hunt_1",
+    title: "Slime Patrol",
+    targetType: "slime_E",
+    targetCount: 3,
+    coinReward: 12,
+    xpReward: 35,
+  },
+  slime_hunt_2: {
+    id: "slime_hunt_2",
+    title: "Slime Sweeper",
+    targetType: "slime_E",
+    targetCount: 5,
+    coinReward: 20,
+    xpReward: 60,
+  },
+  blue_slime_1: {
+    id: "blue_slime_1",
+    title: "Blue Threat",
+    targetType: "slime_D",
+    targetCount: 3,
+    coinReward: 25,
+    xpReward: 95,
+  },
+  spider_hunt_1: {
+    id: "spider_hunt_1",
+    title: "Web Breaker",
+    targetType: "spider_E",
+    targetCount: 2,
+    coinReward: 30,
+    xpReward: 120,
+  },
+  spider_hunt_2: {
+    id: "spider_hunt_2",
+    title: "Deep Cleanup",
+    targetType: "spider_E",
+    targetCount: 4,
+    coinReward: 55,
+    xpReward: 220,
   },
 };
 
@@ -182,6 +237,12 @@ function isPointInSafeZone(x, y, pad = 0) {
   );
 }
 
+function distanceOutsideSafeZone(x, y) {
+  const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w));
+  const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h));
+  return Math.hypot(dx, dy);
+}
+
 function pushPointOutOfSafeZone(x, y, pad = 20) {
   if (!isPointInSafeZone(x, y, pad)) return { x, y };
   const left = SAFE_ZONE.x - pad;
@@ -193,10 +254,10 @@ function pushPointOutOfSafeZone(x, y, pad = 20) {
   const dTop = Math.abs(y - top);
   const dBottom = Math.abs(bottom - y);
   const minD = Math.min(dLeft, dRight, dTop, dBottom);
-  if (minD === dLeft) return { x: left, y };
-  if (minD === dRight) return { x: right, y };
-  if (minD === dTop) return { x, y: top };
-  return { x, y: bottom };
+  if (minD === dLeft) return { x: Math.max(70, left), y };
+  if (minD === dRight) return { x: Math.min(WORLD_W - 70, right), y };
+  if (minD === dTop) return { x, y: Math.max(70, top) };
+  return { x, y: Math.min(WORLD_H - 70, bottom) };
 }
 
 function circleHitsObstacle(cx, cy, radius) {
@@ -208,10 +269,20 @@ function circleHitsObstacle(cx, cy, radius) {
   return false;
 }
 
-function distanceOutsideSafeZone(x, y) {
-  const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w));
-  const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h));
-  return Math.hypot(dx, dy);
+function sanitizeQuestState(rawQuest, rawCompleted) {
+  const completed = [];
+  if (Array.isArray(rawCompleted)) {
+    for (const qId of rawCompleted) {
+      if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
+    }
+  }
+  let active = null;
+  if (rawQuest && typeof rawQuest.id === "string" && QUEST_DEFS[rawQuest.id]) {
+    const def = QUEST_DEFS[rawQuest.id];
+    const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
+    active = { id: def.id, progress };
+  }
+  return { activeQuest: active, completedQuests: completed };
 }
 
 function makeStarter(classId, seqFn) {
@@ -393,17 +464,12 @@ export default {
       return ok ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
 
-    if (url.pathname === "/status") {
+    if (url.pathname === "/status" || url.pathname === "/ws") {
       const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
 
-    if (url.pathname === "/ws") {
-      const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
-      return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
-    }
-
-    return new Response("rpgreborn world worker v3 ok", { status: 200 });
+    return new Response("rpgreborn world worker v4 ok", { status: 200 });
   },
 };
 
@@ -426,58 +492,57 @@ export class ArenaRoom {
     return this.seq++;
   }
 
-  // Samples spots strictly inside world bounds & outside Safe Zone based on ring band
   pickWildernessSpot(typeKey, prevSide = -1, fixedSpot = null) {
     const cfg = MOB_TYPES[typeKey] || MOB_TYPES.slime_E;
-    if (fixedSpot && !isPointInSafeZone(fixedSpot.x, fixedSpot.y, 45) && !circleHitsObstacle(fixedSpot.x, fixedSpot.y, cfg.radius + 8)) {
+    if (
+      fixedSpot &&
+      distanceOutsideSafeZone(fixedSpot.x, fixedSpot.y) >= cfg.minSafeZoneDist &&
+      !circleHitsObstacle(fixedSpot.x, fixedSpot.y, cfg.radius + 8)
+    ) {
       return { x: fixedSpot.x, y: fixedSpot.y, side: prevSide >= 0 ? prevSide : 0 };
     }
 
     const bands = {
-      slime_E: { min: 55, max: 250 },
-      slime_D: { min: 230, max: 460 },
-      spider_E: { min: 400, max: 900 },
+      slime_E: { min: 110, max: 360 },
+      slime_D: { min: 340, max: 660 },
+      spider_E: { min: 650, max: 1450 },
     };
     const band = bands[typeKey] || bands.slime_E;
     const sides = [0, 1, 2, 3].filter((s) => s !== prevSide);
     const chosenSide = sides[Math.floor(Math.random() * sides.length)];
 
-    for (let t = 0; t < 80; t += 1) {
-      const side = t < 50 ? chosenSide : Math.floor(Math.random() * 4);
+    for (let t = 0; t < 100; t += 1) {
+      const side = t < 60 ? chosenSide : Math.floor(Math.random() * 4);
       let x = 0;
       let y = 0;
 
       if (side === 0) {
-        // West side
         x = 90 + Math.random() * (SAFE_ZONE.x - 140);
         y = 90 + Math.random() * (WORLD_H - 180);
       } else if (side === 1) {
-        // East side
         x = SAFE_ZONE.x + SAFE_ZONE.w + 50 + Math.random() * (WORLD_W - (SAFE_ZONE.x + SAFE_ZONE.w) - 140);
         y = 90 + Math.random() * (WORLD_H - 180);
       } else if (side === 2) {
-        // North side
         x = 90 + Math.random() * (WORLD_W - 180);
         y = 90 + Math.random() * (SAFE_ZONE.y - 140);
       } else {
-        // South side
         x = 90 + Math.random() * (WORLD_W - 180);
         y = SAFE_ZONE.y + SAFE_ZONE.h + 50 + Math.random() * (WORLD_H - (SAFE_ZONE.y + SAFE_ZONE.h) - 140);
       }
 
       const dOut = distanceOutsideSafeZone(x, y);
       if (dOut < band.min || dOut > band.max) continue;
-      if (isPointInSafeZone(x, y, cfg.radius + 32)) continue;
+      if (dOut < cfg.minSafeZoneDist + 20) continue;
       if (circleHitsObstacle(x, y, cfg.radius + 8)) continue;
       return { x, y, side };
     }
 
-    // Safe fallback along each of the 4 outer corners
+    // Outer deep-corner fallbacks (guaranteed far from Safe Town)
     const fallbacks = [
-      { x: 260, y: 260, side: 0 },
-      { x: WORLD_W - 260, y: 260, side: 1 },
-      { x: 260, y: WORLD_H - 260, side: 2 },
-      { x: WORLD_W - 260, y: WORLD_H - 260, side: 3 },
+      { x: 320, y: 320, side: 0 },
+      { x: WORLD_W - 320, y: 320, side: 1 },
+      { x: 320, y: WORLD_H - 320, side: 2 },
+      { x: WORLD_W - 320, y: WORLD_H - 320, side: 3 },
     ];
     return fallbacks[Math.floor(Math.random() * fallbacks.length)];
   }
@@ -486,7 +551,7 @@ export class ArenaRoom {
     this.mobs.clear();
     const now = Date.now();
 
-    // 4 guaranteed E-tier Slimes right outside the 4 town gates
+    // 4 guaranteed E-tier Slimes outside the 4 town gates
     GATE_SLIME_SPOTS.forEach((spot, i) => {
       const cfg = MOB_TYPES.slime_E;
       const id = `slime_E_gate_${i + 1}`;
@@ -516,11 +581,11 @@ export class ArenaRoom {
       });
     });
 
-    // Additional wilderness roster (6 random E slimes, 8 D slimes, 6 E spiders = 24 mobs total)
+    // Lower-density wilderness roster across 4200x2700 (18 mobs total)
     const roster = [
-      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
-      ...Array.from({ length: 8 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
-      ...Array.from({ length: 6 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
+      ...Array.from({ length: 4 }, (_, i) => ({ typeKey: "slime_E", idx: i + 1 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "slime_D", idx: i + 1 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ typeKey: "spider_E", idx: i + 1 })),
     ];
 
     for (const r of roster) {
@@ -554,7 +619,6 @@ export class ArenaRoom {
     }
   }
 
-  // Uses standard WebSocket API + setInterval while clients remain connected
   ensureTickLoop() {
     if (this.mobs.size === 0) this.initMobs();
     if (this.tickTimer) return;
@@ -563,7 +627,7 @@ export class ArenaRoom {
       try {
         this.tick();
       } catch {
-        // Keep tick loop alive on transient errors
+        // Keep loop running on transient errors
       }
     }, MOB_TICK_MS);
   }
@@ -601,6 +665,19 @@ export class ArenaRoom {
           inventory: meta.inventory,
           equipped: meta.equipped,
           hotbar: meta.hotbar,
+        })
+      );
+    } catch {}
+  }
+
+  sendQuestSync(sock, meta) {
+    if (!sock) return;
+    try {
+      sock.send(
+        JSON.stringify({
+          type: "quest_sync",
+          activeQuest: meta.activeQuest,
+          completedQuests: meta.completedQuests,
         })
       );
     } catch {}
@@ -687,6 +764,16 @@ export class ArenaRoom {
     };
     this.items.set(id, drop);
     this.broadcast({ type: "item_spawn", item: this.serializeItem(drop) });
+  }
+
+  grantXpToMeta(meta, xpAmount) {
+    const whole = Math.max(0, Math.floor(Number(xpAmount) || 0));
+    if (whole <= 0) return;
+    meta.xp = (meta.xp || 0) + whole;
+    while (meta.xp >= getXpToNext(meta.level)) {
+      meta.xp -= getXpToNext(meta.level);
+      meta.level += 1;
+    }
   }
 
   distributeKillXp(victimMeta, killerId, rewardPool, now) {
@@ -840,14 +927,14 @@ export class ArenaRoom {
     }
   }
 
-  moveMobWithAvoidance(m, dirX, dirY, speed, dt, radius) {
+  moveMobWithAvoidance(m, dirX, dirY, speed, dt, radius, minTownDist) {
     const step = speed * dt;
     for (const [cxDir, cyDir] of [[dirX, dirY], [dirX, 0], [0, dirY], [-dirY, dirX], [dirY, -dirX]]) {
       const len = Math.hypot(cxDir, cyDir);
       if (len < 0.05) continue;
       const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (cxDir / len) * step));
       const ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (cyDir / len) * step));
-      if (isPointInSafeZone(nx, ny, radius + 8)) continue;
+      if (distanceOutsideSafeZone(nx, ny) < minTownDist) continue;
       if (!circleHitsObstacle(nx, ny, radius + 2)) {
         m.x = nx;
         m.y = ny;
@@ -866,7 +953,7 @@ export class ArenaRoom {
     const dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
 
-    // Safe Zone Healing: 10% max HP every 1 second
+    // Safe Zone Healing: 10% max HP per second
     for (const [sock, pm] of this.sessions.entries()) {
       if (pm.isDead) continue;
       if (isPointInSafeZone(pm.x + 16, pm.y + 20, 0) && pm.hp < pm.maxHp && now - (pm.lastSafeHealAt || 0) >= 1000) {
@@ -896,6 +983,8 @@ export class ArenaRoom {
     const snap = [];
     for (const m of this.mobs.values()) {
       const cfg = MOB_TYPES[m.typeKey] || MOB_TYPES.slime_E;
+      const minTownDist = cfg.minSafeZoneDist || cfg.radius + 16;
+
       if (!m.alive) {
         if (now >= m.respawnAt) {
           const spot = this.pickWildernessSpot(m.typeKey, m.side, m.fixedHome);
@@ -918,6 +1007,16 @@ export class ArenaRoom {
         }
       }
 
+      // Hard leash safeguard: eject any mob that ever drifts inside its Safe Zone buffer
+      if (distanceOutsideSafeZone(m.x, m.y) < minTownDist) {
+        const pushed = pushPointOutOfSafeZone(m.x, m.y, minTownDist + 16);
+        m.x = pushed.x;
+        m.y = pushed.y;
+        m.aggro = false;
+        m.vx = 0;
+        m.vy = 0;
+      }
+
       if (m.hp < m.maxHp) {
         if (!m.nextRegenAt) m.nextRegenAt = now + MOB_REGEN_MS;
         else if (now >= m.nextRegenAt) {
@@ -927,13 +1026,16 @@ export class ArenaRoom {
         }
       }
 
+      // Target closest alive player who is outside Safe Zone and outside this mob's town leash
       let tSock = null;
       let tMeta = null;
       let best = cfg.aggroRadius;
       for (const [sock, pm] of this.sessions.entries()) {
         if (pm.isDead || now - pm.joinedAt < SPAWN_SHIELD_MS) continue;
-        if (isPointInSafeZone(pm.x + 16, pm.y + 20, 0)) continue;
-        const d = Math.hypot(pm.x + 16 - m.x, pm.y + 20 - m.y);
+        const pxMid = pm.x + 16;
+        const pyMid = pm.y + 20;
+        if (distanceOutsideSafeZone(pxMid, pyMid) < minTownDist - 12) continue;
+        const d = Math.hypot(pxMid - m.x, pyMid - m.y);
         if (d <= best) {
           best = d;
           tSock = sock;
@@ -947,7 +1049,13 @@ export class ArenaRoom {
         const dy = tMeta.y + 20 - m.y;
         const dist = Math.hypot(dx, dy);
 
-        if (cfg.canWeb && dist <= SPIDER_WEB_RANGE && (tMeta.webHp || 0) <= 0 && now - (m.lastWebAt || 0) >= SPIDER_WEB_COOLDOWN_MS) {
+        // Nerfed short-range spider web trap (88 px range, 60s cooldown, 10 dmg to break)
+        if (
+          cfg.canWeb &&
+          dist <= SPIDER_WEB_RANGE &&
+          (tMeta.webHp || 0) <= 0 &&
+          now - (m.lastWebAt || 0) >= SPIDER_WEB_COOLDOWN_MS
+        ) {
           m.lastWebAt = now;
           tMeta.webHp = SPIDER_WEB_HP;
           tMeta.combatUntil = now + COMBAT_TAG_MS;
@@ -960,7 +1068,7 @@ export class ArenaRoom {
           this.broadcast({ type: "state", ...this.buildPlayerPayload(tMeta, now) });
         }
 
-        if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius);
+        if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTownDist);
         else {
           m.vx = 0;
           m.vy = 0;
@@ -981,10 +1089,10 @@ export class ArenaRoom {
         if (now >= m.nextWanderAt) {
           const anchorX = m.fixedHome ? m.fixedHome.x : m.x;
           const anchorY = m.fixedHome ? m.fixedHome.y : m.y;
-          const range = m.fixedHome ? 80 : 180;
+          const range = m.fixedHome ? 85 : 220;
           const candX = Math.max(70, Math.min(WORLD_W - 70, anchorX + (Math.random() - 0.5) * range * 2));
           const candY = Math.max(70, Math.min(WORLD_H - 70, anchorY + (Math.random() - 0.5) * range * 2));
-          if (!isPointInSafeZone(candX, candY, cfg.radius + 20) && !circleHitsObstacle(candX, candY, cfg.radius + 8)) {
+          if (distanceOutsideSafeZone(candX, candY) >= minTownDist + 16 && !circleHitsObstacle(candX, candY, cfg.radius + 8)) {
             m.wanderX = candX;
             m.wanderY = candY;
           }
@@ -992,7 +1100,7 @@ export class ArenaRoom {
         }
         const dx = m.wanderX - m.x;
         const dy = m.wanderY - m.y;
-        if (Math.hypot(dx, dy) > 8) this.moveMobWithAvoidance(m, dx, dy, cfg.speed * 0.45, dt, cfg.radius);
+        if (Math.hypot(dx, dy) > 8) this.moveMobWithAvoidance(m, dx, dy, cfg.speed * 0.45, dt, cfg.radius, minTownDist);
         else {
           m.vx = 0;
           m.vy = 0;
@@ -1008,7 +1116,7 @@ export class ArenaRoom {
           const push = (cfg.radius * 2 - sd) * 0.35;
           const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (sx / sd) * push));
           const ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (sy / sd) * push));
-          if (!isPointInSafeZone(nx, ny, cfg.radius + 8) && !circleHitsObstacle(nx, ny, cfg.radius)) {
+          if (distanceOutsideSafeZone(nx, ny) >= minTownDist && !circleHitsObstacle(nx, ny, cfg.radius)) {
             m.x = nx;
             m.y = ny;
           }
@@ -1085,7 +1193,14 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0;
       for (const m of this.mobs.values()) if (m.alive) alive += 1;
-      return jsonResponse({ ok: true, version: "v3", totalMobs: this.mobs.size, aliveMobs: alive, players: this.sessions.size });
+      return jsonResponse({
+        ok: true,
+        version: "v4",
+        worldSize: `${WORLD_W}x${WORLD_H}`,
+        totalMobs: this.mobs.size,
+        aliveMobs: alive,
+        players: this.sessions.size,
+      });
     }
 
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
@@ -1135,6 +1250,8 @@ export class ArenaRoom {
       inventory: [],
       equipped: { weapon: null, armor: null },
       hotbar: Array(HOTBAR_SLOTS).fill(null),
+      activeQuest: null,
+      completedQuests: [],
       syncedOnce: false,
       isDead: Boolean(pendingDeath),
       webHp: 0,
@@ -1170,7 +1287,7 @@ export class ArenaRoom {
     server.send(
       JSON.stringify({
         type: "snapshot",
-        serverVersion: "v3",
+        serverVersion: "v4",
         mobCount: this.mobs.size,
         players: playersSnap,
         mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
@@ -1234,7 +1351,78 @@ export class ArenaRoom {
         meta.inventory = clean.inventory;
         meta.equipped = clean.equipped;
         meta.hotbar = clean.hotbar;
+        const qClean = sanitizeQuestState(msg.activeQuest, msg.completedQuests);
+        meta.activeQuest = qClean.activeQuest;
+        meta.completedQuests = qClean.completedQuests;
         this.sendInvSync(server, meta);
+        this.sendQuestSync(server, meta);
+        return;
+      }
+
+      if (msg.type === "accept_quest") {
+        if (meta.isDead) return;
+        if (!isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Speak to the Quest Master in Town." }));
+          return;
+        }
+        const questId = String(msg.questId || "");
+        const def = QUEST_DEFS[questId];
+        if (!def) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Unknown quest." }));
+          return;
+        }
+        if (meta.activeQuest) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Finish or abandon your current quest first." }));
+          return;
+        }
+        meta.activeQuest = { id: def.id, progress: 0 };
+        this.sendQuestSync(server, meta);
+        server.send(JSON.stringify({ type: "quest_result", ok: true, message: `Accepted: ${def.title}` }));
+        return;
+      }
+
+      if (msg.type === "abandon_quest") {
+        if (!meta.activeQuest) return;
+        meta.activeQuest = null;
+        this.sendQuestSync(server, meta);
+        server.send(JSON.stringify({ type: "quest_result", ok: true, message: "Quest abandoned." }));
+        return;
+      }
+
+      if (msg.type === "claim_quest") {
+        if (meta.isDead) return;
+        if (!isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Return to the Quest Master in Town." }));
+          return;
+        }
+        if (!meta.activeQuest) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "No active quest to claim." }));
+          return;
+        }
+        const def = QUEST_DEFS[meta.activeQuest.id];
+        if (!def || meta.activeQuest.progress < def.targetCount) {
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Quest objectives not finished yet." }));
+          return;
+        }
+        meta.coins = ceilCoins(meta.coins + def.coinReward);
+        this.grantXpToMeta(meta, def.xpReward);
+        if (!meta.completedQuests.includes(def.id)) {
+          meta.completedQuests.push(def.id);
+        }
+        meta.activeQuest = null;
+        this.sendInvSync(server, meta);
+        this.sendQuestSync(server, meta);
+        server.send(
+          JSON.stringify({
+            type: "quest_result",
+            ok: true,
+            claimed: true,
+            coinReward: def.coinReward,
+            xpReward: def.xpReward,
+            message: `Completed! +${def.coinReward} Coins & +${def.xpReward} XP`,
+          })
+        );
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
         return;
       }
 
@@ -1464,6 +1652,7 @@ export class ArenaRoom {
         meta.block = false;
         meta.lastMoveAt = now;
         this.sendInvSync(server, meta);
+        this.sendQuestSync(server, meta);
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
         return;
       }
@@ -1579,6 +1768,17 @@ export class ArenaRoom {
           mob.respawnAt = now + MOB_RESPAWN_MS;
           this.broadcast({ type: "mob_killed", mobId: mob.id, killerId: meta.clientId });
           this.spawnCoin(mob.x, mob.y, cfg.coinDrop, "", 0);
+          this.grantXpToMeta(meta, cfg.xpReward);
+
+          // Advance active Quest Master kill objective if mob type matches
+          if (meta.activeQuest) {
+            const qDef = QUEST_DEFS[meta.activeQuest.id];
+            if (qDef && qDef.targetType === mob.typeKey && meta.activeQuest.progress < qDef.targetCount) {
+              meta.activeQuest.progress += 1;
+              this.sendQuestSync(server, meta);
+            }
+          }
+
           try {
             server.send(JSON.stringify({ type: "mob_kill_reward", mobId: mob.id, xpGained: cfg.xpReward }));
           } catch {}
