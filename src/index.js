@@ -10,8 +10,8 @@ const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
 const SPIDER_WEB_RANGE = 88;
 const WITCH_HEAL_COOLDOWN_MS = 14000;
-const WITCH_POISON_COOLDOWN_MS = 11000;
-const WITCH_BOLT_COOLDOWN_MS = 3200;
+const WITCH_POISON_COOLDOWN_MS = 10500;
+const WITCH_BOLT_COOLDOWN_MS = 2900;
 const DROP_EXPIRE_MS = 60000;
 const SELF_DROP_IGNORE_MS = 2200;
 const PICKUP_DIST = 30;
@@ -29,23 +29,22 @@ const WIZARD_UNLOCK_COINS = 100;
 const TAMER_UNLOCK_LEVEL = 10;
 const TAMER_UNLOCK_COINS = 1000;
 
-// Multi-server limits & auto-balance thresholds
 const MAX_PLAYERS_PER_SERVER = 40;
 const BALANCE_THRESHOLD = 25;
-const DEFAULT_SERVERS = ["server-1", "server-2", "server-3"];
+const DEFAULT_SERVERS = ["server-1", "server-2", "server-3", "server-4", "server-5"];
 
 const WORLD_W = 6400;
 const WORLD_H = 4200;
-const WORLD_BOUNDS = { minX: 44, maxX: WORLD_W - 76, minY: 44, maxY: WORLD_H - 84 };
+const WORLD_BOUNDS = { minX: 48, maxX: WORLD_W - 80, minY: 48, maxY: WORLD_H - 88 };
 const SAFE_ZONE = { x: 2720, y: 1830, w: 960, h: 540 };
 const TOWN_CENTER = { x: 3200, y: 2100 };
 const SPAWN_POS = { x: 3184, y: 2146 };
 
 const SOLID_OBSTACLES = [
-  { x: 2890, y: 1945, w: 96, h: 68 },  // Weapon Shop
-  { x: 3414, y: 1945, w: 96, h: 68 },  // Potion Shop
-  { x: 3314, y: 2210, w: 96, h: 64 },  // Armoury
-  { x: 2998, y: 2210, w: 84, h: 42 },  // Quest Master
+  { x: 2890, y: 1945, w: 96, h: 68 },  // Weapon Shop Stall
+  { x: 3414, y: 1945, w: 96, h: 68 },  // Potion Shop Stall
+  { x: 3314, y: 2210, w: 96, h: 64 },  // Armoury Stall
+  { x: 2998, y: 2210, w: 84, h: 42 },  // Quest Master Board
   { x: 2804, y: 1922, w: 28, h: 18 },
   { x: 3568, y: 1922, w: 28, h: 18 },
   { x: 2814, y: 2272, w: 28, h: 18 },
@@ -186,21 +185,71 @@ const MOB_TYPES = {
   spider_C: { kind: "spider", tier: "C", label: "[C] Spider", maxHp: 150, damage: 17, xpReward: 175, coinDrop: 24, speed: 80, aggroRadius: 315, attackRange: 46, attackCooldownMs: 1000, radius: 19, minSafeZoneDist: 1180, canWeb: true, webHp: 28, webCooldownMs: 48000 },
   golem_E: { kind: "golem", tier: "E", label: "[E] Stone Golem", maxHp: 140, damage: 14, xpReward: 110, coinDrop: 14, speed: 36, aggroRadius: 270, attackRange: 48, attackCooldownMs: 1750, radius: 21, minSafeZoneDist: 720 },
   golem_D: { kind: "golem", tier: "D", label: "[D] Stone Golem", maxHp: 240, damage: 22, xpReward: 220, coinDrop: 30, speed: 40, aggroRadius: 300, attackRange: 52, attackCooldownMs: 1650, radius: 25, minSafeZoneDist: 1150 },
-  witch_E: { kind: "witch", tier: "E", label: "[E] Witch", maxHp: 130, damage: 13, xpReward: 185, coinDrop: 26, speed: 50, aggroRadius: 340, attackRange: 190, attackCooldownMs: 2400, radius: 16, minSafeZoneDist: 1180, isWitch: true },
+  witch_E: { kind: "witch", tier: "E", label: "[E] Witch", maxHp: 130, damage: 13, xpReward: 185, coinDrop: 26, speed: 50, aggroRadius: 350, attackRange: 215, attackCooldownMs: 2400, radius: 16, minSafeZoneDist: 1180, isWitch: true },
 };
 
+// Full quest catalog covering EVERY mob type in the world
 const QUEST_DEFS = {
-  slime_hunt_1: { id: "slime_hunt_1", title: "Slime Patrol", targetType: "slime_E", targetCount: 3, coinReward: 12, xpReward: 35 },
-  slime_hunt_2: { id: "slime_hunt_2", title: "Slime Sweeper", targetType: "slime_E", targetCount: 5, coinReward: 20, xpReward: 60 },
-  blue_slime_1: { id: "blue_slime_1", title: "Blue Threat", targetType: "slime_D", targetCount: 3, coinReward: 25, xpReward: 95 },
-  spider_hunt_1: { id: "spider_hunt_1", title: "Web Breaker", targetType: "spider_E", targetCount: 2, coinReward: 30, xpReward: 120 },
-  spider_hunt_2: { id: "spider_hunt_2", title: "Deep Cleanup", targetType: "spider_E", targetCount: 4, coinReward: 55, xpReward: 220 },
-  ruin_golem_1: { id: "ruin_golem_1", title: "Stone Breaker", targetType: "golem_E", targetCount: 2, coinReward: 70, xpReward: 280 },
-  marsh_witch_1: { id: "marsh_witch_1", title: "Witch Hunter", targetType: "witch_E", targetCount: 2, coinReward: 110, xpReward: 420 },
+  slime_e_patrol: { id: "slime_e_patrol", tier: "early", title: "Slime Patrol", targetType: "slime_E", targetCount: 4, coinReward: 15, xpReward: 45 },
+  slime_e_sweep: { id: "slime_e_sweep", tier: "early", title: "Outskirts Sweep", targetType: "slime_E", targetCount: 7, coinReward: 25, xpReward: 75 },
+  slime_d_threat: { id: "slime_d_threat", tier: "early", title: "Azure Menace", targetType: "slime_D", targetCount: 3, coinReward: 30, xpReward: 110 },
+  spider_e_web: { id: "spider_e_web", tier: "early", title: "Web Breaker", targetType: "spider_E", targetCount: 3, coinReward: 38, xpReward: 145 },
+  slime_c_purge: { id: "slime_c_purge", tier: "mid", title: "Amethyst Purge", targetType: "slime_C", targetCount: 3, coinReward: 60, xpReward: 240 },
+  spider_d_fang: { id: "spider_d_fang", tier: "mid", title: "Crimson Fangs", targetType: "spider_D", targetCount: 3, coinReward: 75, xpReward: 290 },
+  golem_e_stone: { id: "golem_e_stone", tier: "mid", title: "Stone Breaker", targetType: "golem_E", targetCount: 2, coinReward: 85, xpReward: 320 },
+  golem_e_quake: { id: "golem_e_quake", tier: "mid", title: "Ruin Wardens", targetType: "golem_E", targetCount: 4, coinReward: 140, xpReward: 510 },
+  slime_b_monarch: { id: "slime_b_monarch", tier: "late", title: "Golden Crown Hunt", targetType: "slime_B", targetCount: 2, coinReward: 135, xpReward: 480 },
+  spider_c_shadow: { id: "spider_c_shadow", tier: "late", title: "Frostweaver Cull", targetType: "spider_C", targetCount: 2, coinReward: 150, xpReward: 530 },
+  golem_d_titan: { id: "golem_d_titan", tier: "late", title: "Titan Shatterer", targetType: "golem_D", targetCount: 2, coinReward: 185, xpReward: 660 },
+  witch_e_coven: { id: "witch_e_coven", tier: "late", title: "Coven Breaker", targetType: "witch_E", targetCount: 2, coinReward: 170, xpReward: 600 },
+  witch_e_brew: { id: "witch_e_brew", tier: "late", title: "Bitter Brew", targetType: "witch_E", targetCount: 3, coinReward: 245, xpReward: 860 },
 };
 
 function getQuestSlot(nowMs = Date.now()) {
   return String(Math.floor(nowMs / QUEST_REFRESH_MS));
+}
+
+function seededRand(seed) {
+  let s = (Number(seed) ^ 0x9e3779b9) >>> 0;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 0x85ebca6b) + 0xc2b2ae35) >>> 0;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function shuffleWithRng(arr, rng) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// Randomly picks 6 varied quests per 20-min slot (2 early, 2 mid, 2 late) avoiding the exact previous slot
+function pickQuestsForSlot(slotStr, avoidIds = []) {
+  const slotNum = Number(slotStr) || 0;
+  const rng = seededRand(slotNum * 2654435761 + 17);
+  const avoidSet = new Set(avoidIds);
+
+  const pickFromTier = (tierName, count) => {
+    const all = Object.values(QUEST_DEFS).filter((q) => q.tier === tierName).map((q) => q.id);
+    const fresh = shuffleWithRng(all.filter((id) => !avoidSet.has(id)), rng);
+    const stale = shuffleWithRng(all.filter((id) => avoidSet.has(id)), rng);
+    return [...fresh, ...stale].slice(0, count);
+  };
+
+  return [
+    ...pickFromTier("early", 2),
+    ...pickFromTier("mid", 2),
+    ...pickFromTier("late", 2),
+  ];
+}
+
+function getAvailableQuestIds(nowMs = Date.now()) {
+  const curNum = Math.floor(nowMs / QUEST_REFRESH_MS);
+  const prevPicked = pickQuestsForSlot(String(curNum - 1), []);
+  return pickQuestsForSlot(String(curNum), prevPicked);
 }
 
 function ensureQuestSlot(meta, now = Date.now()) {
@@ -383,13 +432,11 @@ async function pickBalancedServer(env, requestedRoom) {
     }
   }
 
-  // Prefer servers below the 25-player balance threshold, picking the least populated
   const underBalance = statuses.filter((s) => s.players < BALANCE_THRESHOLD).sort((a, b) => a.players - b.players);
   if (underBalance.length > 0) {
     return { roomId: underBalance[0].id, redirected: Boolean(cleanReq && cleanReq !== underBalance[0].id), statuses };
   }
 
-  // Otherwise pick the least populated server under the 40-player hard cap
   const available = statuses.filter((s) => s.players < MAX_PLAYERS_PER_SERVER).sort((a, b) => a.players - b.players);
   if (available.length > 0) {
     return { roomId: available[0].id, redirected: Boolean(cleanReq && cleanReq !== available[0].id), statuses };
@@ -412,7 +459,7 @@ export default {
       const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
       return jsonResponse({
         ok: true,
-        version: "v9.6",
+        version: "v10.0",
         maxPlayersPerServer: MAX_PLAYERS_PER_SERVER,
         balanceThreshold: BALANCE_THRESHOLD,
         servers: statuses,
@@ -433,15 +480,24 @@ export default {
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(picked.roomId)).fetch(newReq);
     }
 
-    return new Response("rpgreborn world worker v9.6 ok", { status: 200 });
+    return new Response("rpgreborn world worker v10.0 ok", { status: 200 });
   },
 };
 
 export class ArenaRoom {
   constructor(state, env) {
-    this.state = state; this.env = env; this.sessions = new Map(); this.accountSockets = new Map();
-    this.mobs = new Map(); this.coins = new Map(); this.items = new Map();
-    this.tickTimer = null; this.lastTickAt = Date.now(); this.lastQuestSlot = getQuestSlot(); this.seq = 1;
+    this.state = state;
+    this.env = env;
+    this.sessions = new Map();
+    this.accountSockets = new Map();
+    this.mobs = new Map();
+    this.mobProjectiles = [];
+    this.coins = new Map();
+    this.items = new Map();
+    this.tickTimer = null;
+    this.lastTickAt = Date.now();
+    this.lastQuestSlot = getQuestSlot();
+    this.seq = 1;
     this.initMobs();
   }
   nextId() { return this.seq++; }
@@ -472,8 +528,8 @@ export class ArenaRoom {
 
     for (let t = 0; t < 220; t += 1) {
       const minSpacing = t < 130 ? 230 : 130;
-      const x = 80 + Math.random() * (WORLD_W - 160);
-      const y = 80 + Math.random() * (WORLD_H - 160);
+      const x = 90 + Math.random() * (WORLD_W - 180);
+      const y = 90 + Math.random() * (WORLD_H - 180);
       const dOut = distanceOutsideSafeZone(x, y);
 
       if (dOut < band.min || dOut > band.max) continue;
@@ -502,10 +558,18 @@ export class ArenaRoom {
   }
 
   initMobs() {
-    this.mobs.clear(); const now = Date.now();
+    this.mobs.clear();
+    const now = Date.now();
     const add = (id, typeKey, side, spot) => {
       const cfg = MOB_TYPES[typeKey];
-      this.mobs.set(id, { id, typeKey, kind: cfg.kind, tier: cfg.tier, side, fixedHome: spot, x: spot.x, y: spot.y, vx: 0, vy: 0, hp: cfg.maxHp, maxHp: cfg.maxHp, alive: true, aggro: false, lastAttackAt: 0, lastWebAt: 0, lastHealAt: 0, lastPoisonAt: 0, lastBoltAt: 0, nextRegenAt: 0, wanderX: spot.x, wanderY: spot.y, nextWanderAt: now + 1000 + Math.random() * 1500, respawnAt: 0, seenHits: new Set(), lastHitById: "", lastHitAt: 0, alertUntil: 0, alertX: 0, alertY: 0 });
+      this.mobs.set(id, {
+        id, typeKey, kind: cfg.kind, tier: cfg.tier, side, fixedHome: spot,
+        x: spot.x, y: spot.y, vx: 0, vy: 0, hp: cfg.maxHp, maxHp: cfg.maxHp,
+        alive: true, aggro: false, lastAttackAt: 0, lastWebAt: 0, lastHealAt: 0,
+        lastPoisonAt: 0, lastBoltAt: 0, nextRegenAt: 0, wanderX: spot.x, wanderY: spot.y,
+        nextWanderAt: now + 1000 + Math.random() * 1500, respawnAt: 0, seenHits: new Set(),
+        lastHitById: "", lastHitAt: 0, alertUntil: 0, alertX: 0, alertY: 0,
+      });
     };
     GATE_SLIME_SPOTS.forEach((s, i) => add(`slime_E_gate_${i + 1}`, "slime_E", i, s));
     RUIN_GOLEM_SPOTS.forEach((s, i) => add(`golem_E_gate_${i + 1}`, "golem_E", i, s));
@@ -528,24 +592,38 @@ export class ArenaRoom {
   }
 
   ensureTickLoop() { if (this.mobs.size === 0) this.initMobs(); if (this.tickTimer) return; this.lastTickAt = Date.now(); this.tickTimer = setInterval(() => { try { this.tick(); } catch {} }, MOB_TICK_MS); }
-  stopTickLoopIfEmpty() { if (this.sessions.size === 0 && this.tickTimer) { clearInterval(this.tickTimer); this.tickTimer = null; } }
+  stopTickLoopIfEmpty() { if (this.sessions.size === 0 && this.tickTimer) { clearInterval(this.tickTimer); this.tickTimer = null; this.mobProjectiles = []; } }
   broadcast(payload, exclude = null) { const raw = JSON.stringify(payload); for (const [sock] of this.sessions.entries()) if (sock !== exclude) try { sock.send(raw); } catch {} }
 
   sendInvSync(sock, meta) {
     if (!sock) return; cleanupHotbar(meta); meta.maxHp = computePlayerMaxHp(meta); meta.hp = Math.min(meta.hp, meta.maxHp);
     try { sock.send(JSON.stringify({ type: "inventory_sync", classId: meta.classId, archerUnlocked: Boolean(meta.archerUnlocked), wizardUnlocked: Boolean(meta.wizardUnlocked), tamerUnlocked: Boolean(meta.tamerUnlocked), level: meta.level, xp: meta.xp, coins: ceilCoins(meta.coins), hp: meta.hp, maxHp: meta.maxHp, inventory: meta.inventory, equipped: meta.equipped, hotbar: meta.hotbar, pets: meta.pets || [] })); } catch {}
   }
-  sendQuestSync(sock, meta) { if (!sock) return; try { sock.send(JSON.stringify({ type: "quest_sync", activeQuest: meta.activeQuest, completedQuests: meta.completedQuests, completedDayUTC: meta.completedDayUTC })); } catch {} }
+
+  sendQuestSync(sock, meta, now = Date.now()) {
+    if (!sock) return;
+    try {
+      sock.send(JSON.stringify({
+        type: "quest_sync",
+        activeQuest: meta.activeQuest,
+        completedQuests: meta.completedQuests,
+        completedDayUTC: meta.completedDayUTC,
+        availableQuests: getAvailableQuestIds(now),
+      }));
+    } catch {}
+  }
+
   findByClientId(id) { for (const [sock, m] of this.sessions.entries()) if (m.clientId === id) return { sock, meta: m }; return null; }
   serializeMob(m) { return { id: m.id, typeKey: m.typeKey, kind: m.kind, tier: m.tier, x: Math.round(m.x), y: Math.round(m.y), vx: Number(m.vx.toFixed(1)), vy: Number(m.vy.toFixed(1)), hp: Math.round(m.hp * 10) / 10, maxHp: m.maxHp, alive: m.alive, aggro: m.aggro }; }
   serializeCoin(c) { return { id: c.id, x: Math.round(c.x), y: Math.round(c.y), value: ceilCoins(c.value) }; }
   serializeItem(d) { return { id: d.id, uid: d.uid, itemId: d.itemId, qty: d.qty || 1, x: Math.round(d.x), y: Math.round(d.y) }; }
 
-  clampClearPoint(x, y) { const cx = Math.max(60, Math.min(WORLD_W - 60, x)), cy = Math.max(60, Math.min(WORLD_H - 60, y)); return { x: cx, y: cy }; }
+  clampClearPoint(x, y) { const cx = Math.max(70, Math.min(WORLD_W - 70, x)), cy = Math.max(70, Math.min(WORLD_H - 70, y)); return { x: cx, y: cy }; }
   spawnCoin(x, y, val, ig = "", ms = 0) { const v = ceilCoins(val); if (v <= 0) return; const pt = this.clampClearPoint(x + (Math.random() - 0.5) * 16, y + (Math.random() - 0.5) * 16), id = `coin_${Date.now().toString(36)}_${this.nextId()}`, coin = { id, x: pt.x, y: pt.y, value: v, ignorePickerId: ig, ignoreUntil: ms > 0 ? Date.now() + ms : 0, expiresAt: Date.now() + DROP_EXPIRE_MS }; this.coins.set(id, coin); this.broadcast({ type: "coin_spawn", coin: this.serializeCoin(coin) }); }
   spawnDroppedItem(x, y, e, ig = "", ms = 0) { if (!ITEM_DEFS[e?.itemId]) return; const pt = this.clampClearPoint(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 24), id = `drop_${Date.now().toString(36)}_${this.nextId()}`, drop = { id, uid: e.uid || `itm_${this.nextId()}`, itemId: e.itemId, qty: Math.max(1, Math.floor(Number(e.qty) || 1)), x: pt.x, y: pt.y, ignorePickerId: ig, ignoreUntil: ms > 0 ? Date.now() + ms : 0, expiresAt: Date.now() + DROP_EXPIRE_MS }; this.items.set(id, drop); this.broadcast({ type: "item_spawn", item: this.serializeItem(drop) }); }
   grantXpToMeta(meta, xp) { const w = Math.max(0, Math.floor(Number(xp) || 0)); if (w <= 0) return; meta.xp = (meta.xp || 0) + w; while (meta.xp >= getXpToNext(meta.level)) { meta.xp -= getXpToNext(meta.level); meta.level += 1; } }
 
+  // Keep 75% XP, 75% coins, all gear & permanent unlocked classes on death
   resolvePlayerDeath(meta, sock, killerId, now) {
     const px = meta.x + 16, py = meta.y + 24, kept = [];
     for (const e of meta.inventory) {
@@ -556,8 +634,9 @@ export class ArenaRoom {
     }
     const prevCoins = ceilCoins(meta.coins), keptCoins = ceilCoins(prevCoins * 0.75), dropped = Math.max(0, prevCoins - keptCoins);
     if (dropped > 0) this.spawnCoin(px, py, dropped, "", 0);
-    const prevLvl = Math.max(1, Math.floor(Number(meta.level) || 1)), keptProg = xpToLevelProgress(Math.floor(getTotalXp(prevLvl, meta.xp) * 0.25));
-    meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
+    const prevLvl = Math.max(1, Math.floor(Number(meta.level) || 1));
+    const keptProg = xpToLevelProgress(Math.floor(getTotalXp(prevLvl, meta.xp) * 0.75));
+    meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.poisonUntil = 0; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
     meta.level = keptProg.level; meta.xp = keptProg.xp; meta.coins = keptCoins;
     const clean = sanitizeInventory(kept, meta.equipped, meta.hotbar, meta.classId);
     meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar; meta.maxHp = computePlayerMaxHp(meta); meta.damageLog.clear();
@@ -597,21 +676,67 @@ export class ArenaRoom {
     const step = speed * dt;
     for (const [cx, cy] of [[dx, dy], [dx, 0], [0, dy], [-dy, dx], [dy, -dx]]) {
       const l = Math.hypot(cx, cy); if (l < 0.05) continue;
-      const nx = Math.max(60, Math.min(WORLD_W - 60, m.x + (cx / l) * step)), ny = Math.max(60, Math.min(WORLD_H - 60, m.y + (cy / l) * step));
+      const nx = Math.max(70, Math.min(WORLD_W - 70, m.x + (cx / l) * step)), ny = Math.max(70, Math.min(WORLD_H - 70, m.y + (cy / l) * step));
       if (distanceOutsideSafeZone(nx, ny) < minTown) continue;
       if (!circleHitsObstacle(nx, ny, r + 2)) { m.x = nx; m.y = ny; m.vx = (cx / l) * speed; m.vy = (cy / l) * speed; return; }
     }
     m.vx = 0; m.vy = 0;
   }
 
+  // Server-authoritative simulation for predictive Witch bolts & poison flasks
+  updateMobProjectiles(dt, now) {
+    for (let i = this.mobProjectiles.length - 1; i >= 0; i -= 1) {
+      const pr = this.mobProjectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
+
+      if (
+        pr.traveled >= pr.maxDist ||
+        isPointInSafeZone(pr.x, pr.y, 0) ||
+        pr.x < WORLD_BOUNDS.minX || pr.x > WORLD_BOUNDS.maxX ||
+        pr.y < WORLD_BOUNDS.minY || pr.y > WORLD_BOUNDS.maxY ||
+        circleHitsObstacle(pr.x, pr.y, pr.radius)
+      ) {
+        this.mobProjectiles.splice(i, 1);
+        continue;
+      }
+
+      let hitAny = false;
+      for (const [sock, pm] of this.sessions.entries()) {
+        if (pm.isDead || now - pm.joinedAt < SPAWN_SHIELD_MS || isPointInSafeZone(pm.x + 16, pm.y + 20, 0)) continue;
+        const d = Math.hypot(pm.x + 16 - pr.x, pm.y + 20 - pr.y);
+        if (d <= pr.hitRadius) {
+          hitAny = true;
+          pm.combatUntil = now + COMBAT_TAG_MS;
+          if (pr.kind === "witch_poison") {
+            pm.poisonUntil = now + 6000;
+            try { sock.send(JSON.stringify({ type: "poisoned", dps: 3, durationSec: 6, label: pr.label })); } catch {}
+            this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) });
+          } else {
+            try { sock.send(JSON.stringify({ type: "mob_hit", mobId: pr.mobId, typeKey: "witch_E", label: pr.label, amount: pr.damage, damageType: "magical", t: now })); } catch {}
+          }
+          break;
+        }
+      }
+      if (hitAny) this.mobProjectiles.splice(i, 1);
+    }
+  }
+
   tick() {
     if (this.mobs.size === 0) this.initMobs();
-    const now = Date.now(), dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000)); this.lastTickAt = now;
+    const now = Date.now(), dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
+    this.lastTickAt = now;
+
     const currentSlot = getQuestSlot(now);
     if (this.lastQuestSlot !== currentSlot) {
       this.lastQuestSlot = currentSlot;
-      for (const [s, pm] of this.sessions.entries()) if (ensureQuestSlot(pm, now)) this.sendQuestSync(s, pm);
+      for (const [s, pm] of this.sessions.entries()) {
+        if (ensureQuestSlot(pm, now)) this.sendQuestSync(s, pm, now);
+      }
     }
+
+    this.updateMobProjectiles(dt, now);
 
     for (const [sock, pm] of this.sessions.entries()) {
       if (pm.isDead) continue;
@@ -734,16 +859,42 @@ export class ArenaRoom {
             this.broadcast({ type: "state", ...this.buildPlayerPayload(tMeta, now) });
           }
           if (cfg.isWitch) {
-            if (dist <= 220 && now - (m.lastPoisonAt || 0) >= WITCH_POISON_COOLDOWN_MS) {
-              m.lastPoisonAt = now; tMeta.combatUntil = now + COMBAT_TAG_MS;
-              try { tSock.send(JSON.stringify({ type: "poisoned", dps: 3, durationSec: 5, label: cfg.label })); } catch {}
-            } else if (dist <= 250 && now - (m.lastBoltAt || 0) >= WITCH_BOLT_COOLDOWN_MS) {
-              m.lastBoltAt = now; tMeta.combatUntil = now + COMBAT_TAG_MS;
-              const ang = Math.atan2(dy, dx);
-              this.broadcast({ type: "projectile", ownerId: `mob:${m.id}`, kind: "witch_bolt", x: m.x, y: m.y, vx: Math.cos(ang) * 240, vy: Math.sin(ang) * 240, angle: ang, damage: cfg.damage, damageType: "magical", radius: 7, maxDist: 280 });
-              try { tSock.send(JSON.stringify({ type: "mob_hit", mobId: m.id, typeKey: m.typeKey, label: cfg.label, amount: cfg.damage, damageType: "magical", t: now })); } catch {}
+            // Predictive target-leading aim using target's velocity
+            const leadTime = Math.min(0.65, dist / 295);
+            const aimX = tx + (tMeta.vx || 0) * leadTime * 0.72;
+            const aimY = ty + (tMeta.vy || 0) * leadTime * 0.72;
+            const leadAng = Math.atan2(aimY - m.y, aimX - m.x);
+
+            if (dist <= 260 && now - (m.lastPoisonAt || 0) >= WITCH_POISON_COOLDOWN_MS) {
+              m.lastPoisonAt = now;
+              const spd = 270;
+              const proj = {
+                mobId: m.id, label: cfg.label, kind: "witch_poison",
+                x: m.x, y: m.y, vx: Math.cos(leadAng) * spd, vy: Math.sin(leadAng) * spd,
+                angle: leadAng, damage: 0, radius: 7, hitRadius: 30, traveled: 0, maxDist: 310,
+              };
+              this.mobProjectiles.push(proj);
+              this.broadcast({
+                type: "projectile", ownerId: `mob:${m.id}`, kind: "witch_poison",
+                x: m.x, y: m.y, vx: proj.vx, vy: proj.vy, angle: leadAng,
+                damage: 0, damageType: "magical", radius: 7, maxDist: 310,
+              });
+            } else if (dist <= 300 && now - (m.lastBoltAt || 0) >= WITCH_BOLT_COOLDOWN_MS) {
+              m.lastBoltAt = now;
+              const spd = 305;
+              const proj = {
+                mobId: m.id, label: cfg.label, kind: "witch_bolt",
+                x: m.x, y: m.y, vx: Math.cos(leadAng) * spd, vy: Math.sin(leadAng) * spd,
+                angle: leadAng, damage: cfg.damage, radius: 7, hitRadius: 24, traveled: 0, maxDist: 340,
+              };
+              this.mobProjectiles.push(proj);
+              this.broadcast({
+                type: "projectile", ownerId: `mob:${m.id}`, kind: "witch_bolt",
+                x: m.x, y: m.y, vx: proj.vx, vy: proj.vy, angle: leadAng,
+                damage: cfg.damage, damageType: "magical", radius: 7, maxDist: 340,
+              });
             }
-            if (dist > 140) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTown); else { m.vx = 0; m.vy = 0; }
+            if (dist > 155) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTown); else { m.vx = 0; m.vy = 0; }
           } else {
             if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTown); else { m.vx = 0; m.vy = 0; }
             if (dist <= cfg.attackRange && now - m.lastAttackAt >= cfg.attackCooldownMs) {
@@ -756,7 +907,7 @@ export class ArenaRoom {
         m.aggro = false;
         if (now >= m.nextWanderAt) {
           const ax = m.fixedHome ? m.fixedHome.x : m.x, ay = m.fixedHome ? m.fixedHome.y : m.y, rg = m.fixedHome ? 85 : 220;
-          const cx = Math.max(70, Math.min(WORLD_W - 70, ax + (Math.random() - 0.5) * rg * 2)), cy = Math.max(70, Math.min(WORLD_H - 70, ay + (Math.random() - 0.5) * rg * 2));
+          const cx = Math.max(80, Math.min(WORLD_W - 80, ax + (Math.random() - 0.5) * rg * 2)), cy = Math.max(80, Math.min(WORLD_H - 80, ay + (Math.random() - 0.5) * rg * 2));
           if (distanceOutsideSafeZone(cx, cy) >= minTown + 16 && !circleHitsObstacle(cx, cy, cfg.radius + 8)) { m.wanderX = cx; m.wanderY = cy; }
           m.nextWanderAt = now + 2600 + Math.random() * 2400;
         }
@@ -777,7 +928,8 @@ export class ArenaRoom {
     return {
       id: meta.clientId, username: meta.username, x: Math.round(meta.x), y: Math.round(meta.y), vx: meta.vx, vy: meta.vy,
       hp: meta.hp, maxHp: meta.maxHp, level: meta.level, dead: meta.isDead, webHp: meta.webHp || 0,
-      speedBoosted: now < (meta.speedBoostUntil || 0), facing: meta.facing, classId: meta.classId,
+      speedBoosted: now < (meta.speedBoostUntil || 0), poisoned: now < (meta.poisonUntil || 0),
+      facing: meta.facing, classId: meta.classId,
       weaponId: getEquippedItemId(meta, "weapon"), armorId: getEquippedItemId(meta, "armor"),
       walkPhase: meta.walkPhase, aimAngle: meta.aimAngle, useAimAngle: meta.useAimAngle,
       swingTimer: meta.swingTimer, block: meta.block, pets: meta.pets || [],
@@ -791,7 +943,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v9.6", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v10.0", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const roomId = String(url.searchParams.get("room") || "server-1").slice(0, 32);
@@ -817,7 +969,7 @@ export class ArenaRoom {
       level: 1, xp: 0, coins: 0, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, pets: [],
       inventory: [], equipped: { weapon: null, armor: null }, hotbar: Array(HOTBAR_SLOTS).fill(null),
       activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(nowInit),
-      syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, combatUntil: 0, lastSafeHealAt: nowInit,
+      syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, poisonUntil: 0, combatUntil: 0, lastSafeHealAt: nowInit,
       lastAttackerId: "", lastAttackerName: "", lastAttackerAt: 0, damageLog: new Map(), facing: "right",
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
@@ -826,10 +978,11 @@ export class ArenaRoom {
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
     server.send(JSON.stringify({
       type: "snapshot",
-      serverVersion: "v9.6",
+      serverVersion: "v10.0",
       roomId,
       serverName: roomId.replace("server-", "Server "),
       questSlot: getQuestSlot(nowInit),
+      availableQuests: getAvailableQuestIds(nowInit),
       mobCount: this.mobs.size,
       players: playersSnap,
       mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
@@ -855,7 +1008,7 @@ export class ArenaRoom {
         const clean = sanitizeInventory(msg.inventory, msg.equipped, msg.hotbar, meta.classId);
         meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar; meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp;
         const q = sanitizeQuestState(msg.activeQuest, msg.completedQuests, msg.completedDayUTC, now); meta.activeQuest = q.activeQuest; meta.completedQuests = q.completedQuests; meta.completedDayUTC = q.completedDayUTC;
-        this.sendInvSync(server, meta); this.sendQuestSync(server, meta); return;
+        this.sendInvSync(server, meta); this.sendQuestSync(server, meta, now); return;
       }
 
       if (msg.type === "untame_pet") {
@@ -872,19 +1025,26 @@ export class ArenaRoom {
 
       if (msg.type === "accept_quest") {
         if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) return; ensureQuestSlot(meta, now);
-        const def = QUEST_DEFS[String(msg.questId || "")]; if (!def) return;
-        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed! Refreshes every 20 minutes." })); return; }
+        const qId = String(msg.questId || "");
+        const def = QUEST_DEFS[qId];
+        const available = getAvailableQuestIds(now);
+        if (!def || !available.includes(qId)) {
+          this.sendQuestSync(server, meta, now);
+          server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Quest board rotated! Pick a fresh quest." }));
+          return;
+        }
+        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta, now); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed! Refreshes every 20 minutes." })); return; }
         if (meta.activeQuest) return;
-        meta.activeQuest = { id: def.id, progress: 0 }; this.sendQuestSync(server, meta);
+        meta.activeQuest = { id: def.id, progress: 0 }; this.sendQuestSync(server, meta, now);
         server.send(JSON.stringify({ type: "quest_result", ok: true, message: `Accepted: ${def.title}` })); return;
       }
-      if (msg.type === "abandon_quest") { meta.activeQuest = null; this.sendQuestSync(server, meta); return; }
+      if (msg.type === "abandon_quest") { meta.activeQuest = null; this.sendQuestSync(server, meta, now); return; }
       if (msg.type === "claim_quest") {
         if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20) || !meta.activeQuest) return; ensureQuestSlot(meta, now);
         const def = QUEST_DEFS[meta.activeQuest.id]; if (!def || meta.activeQuest.progress < def.targetCount) return;
         meta.coins = ceilCoins(meta.coins + def.coinReward); this.grantXpToMeta(meta, def.xpReward);
         meta.completedQuests.push(def.id); meta.completedDayUTC = getQuestSlot(now); meta.activeQuest = null;
-        this.sendInvSync(server, meta); this.sendQuestSync(server, meta);
+        this.sendInvSync(server, meta); this.sendQuestSync(server, meta, now);
         server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward}c & +${def.xpReward} XP (Refreshes in 20m)` })); return;
       }
 
@@ -930,7 +1090,7 @@ export class ArenaRoom {
       if (msg.type === "drop_item") { const idx = meta.inventory.findIndex((x) => x.uid === String(msg.uid || "")); if (idx !== -1) { const [rem] = meta.inventory.splice(idx, 1); if (meta.equipped.weapon === rem.uid) meta.equipped.weapon = null; if (meta.equipped.armor === rem.uid) meta.equipped.armor = null; cleanupHotbar(meta); this.spawnDroppedItem(meta.x + 16, meta.y + 24, rem, meta.clientId, SELF_DROP_IGNORE_MS); this.sendInvSync(server, meta); } return; }
       if (msg.type === "drop_coin") { const amt = Math.max(1, Math.min(meta.coins, ceilCoins(msg.amount))); meta.coins -= amt; this.spawnCoin(meta.x + 16, meta.y + 24, amt, meta.clientId, SELF_DROP_IGNORE_MS); this.sendInvSync(server, meta); return; }
       if (msg.type === "web_hit") { if ((meta.webHp || 0) > 0) { meta.webHp = Math.max(0, Math.round((meta.webHp - (Number(msg.amount) || 1)) * 10) / 10); try { server.send(JSON.stringify({ type: "web_update", webHp: meta.webHp })); } catch {} } return; }
-      if (msg.type === "respawn") { meta.isDead = false; meta.webHp = 0; meta.combatUntil = 0; meta.x = SPAWN_POS.x; meta.y = SPAWN_POS.y; meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp; ensureClassStarterPresent(meta, () => this.nextId()); this.sendInvSync(server, meta); return; }
+      if (msg.type === "respawn") { meta.isDead = false; meta.webHp = 0; meta.poisonUntil = 0; meta.combatUntil = 0; meta.x = SPAWN_POS.x; meta.y = SPAWN_POS.y; meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp; ensureClassStarterPresent(meta, () => this.nextId()); this.sendInvSync(server, meta); return; }
       if (msg.type === "died") { if (!meta.isDead) this.resolvePlayerDeath(meta, server, String(msg.killerId || ""), now); return; }
 
       if (msg.type === "state" && !meta.isDead) {
@@ -947,7 +1107,6 @@ export class ArenaRoom {
         return;
       }
 
-      // Restored PvP hit & hit_result handlers (fixes Wizard and all player-vs-player damage)
       if (msg.type === "hit" && !meta.isDead && !isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) {
         if (now - meta.joinedAt < SPAWN_SHIELD_MS || (msg.hitKind === "melee" && meta.block)) return;
         if (++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
@@ -1035,7 +1194,7 @@ export class ArenaRoom {
           }
           this.spawnCoin(mob.x, mob.y, cfg.coinDrop); this.grantXpToMeta(meta, cfg.xpReward);
           ensureQuestSlot(meta, now);
-          if (meta.activeQuest) { const qd = QUEST_DEFS[meta.activeQuest.id]; if (qd && qd.targetType === mob.typeKey && meta.activeQuest.progress < qd.targetCount) { meta.activeQuest.progress += 1; this.sendQuestSync(server, meta); } }
+          if (meta.activeQuest) { const qd = QUEST_DEFS[meta.activeQuest.id]; if (qd && qd.targetType === mob.typeKey && meta.activeQuest.progress < qd.targetCount) { meta.activeQuest.progress += 1; this.sendQuestSync(server, meta, now); } }
           try { server.send(JSON.stringify({ type: "mob_kill_reward", mobId: mob.id, xpGained: cfg.xpReward })); } catch {}
         }
       }
