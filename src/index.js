@@ -4,7 +4,7 @@ const MAX_ATTACKS_PER_SEC = 8;
 const MAX_SPEED_PX_PER_SEC = 520;
 const SPAWN_SHIELD_MS = 3000;
 const COMBAT_TAG_MS = 15000;
-const QUEST_REFRESH_MS = 15 * 60 * 1000;
+const QUEST_REFRESH_MS = 20 * 60 * 1000;
 const MOB_TICK_MS = 100;
 const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
@@ -28,6 +28,11 @@ const WIZARD_UNLOCK_LEVEL = 5;
 const WIZARD_UNLOCK_COINS = 100;
 const TAMER_UNLOCK_LEVEL = 10;
 const TAMER_UNLOCK_COINS = 1000;
+
+// Multi-server limits & auto-balance thresholds
+const MAX_PLAYERS_PER_SERVER = 40;
+const BALANCE_THRESHOLD = 25;
+const DEFAULT_SERVERS = ["server-1", "server-2", "server-3"];
 
 const WORLD_W = 6400;
 const WORLD_H = 4200;
@@ -321,19 +326,114 @@ function getTameChance(weaponId, mobTypeKey) {
   return Math.min(0.95, base + bonus * scale);
 }
 
-function jsonResponse(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } }); }
-async function verifyTurnstile(token, secret, ip) { if (!secret) return true; if (!token) return false; const f = new URLSearchParams({ secret, response: token }); if (ip) f.set("remoteip", ip); const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: f }); return r.ok && Boolean((await r.json()).success); }
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    },
+  });
+}
+
+async function verifyTurnstile(token, secret, ip) {
+  if (!secret) return true;
+  if (!token) return false;
+  const f = new URLSearchParams({ secret, response: token });
+  if (ip) f.set("remoteip", ip);
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: f });
+  return r.ok && Boolean((await r.json()).success);
+}
+
+async function getRoomStatus(env, roomId) {
+  try {
+    const stub = env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomId));
+    const res = await stub.fetch("https://internal/status");
+    const data = await res.json();
+    return {
+      id: roomId,
+      name: roomId.replace("server-", "Server "),
+      players: Number(data.players) || 0,
+      maxPlayers: MAX_PLAYERS_PER_SERVER,
+      balanceThreshold: BALANCE_THRESHOLD,
+      full: (Number(data.players) || 0) >= MAX_PLAYERS_PER_SERVER,
+    };
+  } catch {
+    return {
+      id: roomId,
+      name: roomId.replace("server-", "Server "),
+      players: 0,
+      maxPlayers: MAX_PLAYERS_PER_SERVER,
+      balanceThreshold: BALANCE_THRESHOLD,
+      full: false,
+    };
+  }
+}
+
+async function pickBalancedServer(env, requestedRoom) {
+  const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
+  const cleanReq = requestedRoom && requestedRoom !== "auto" && requestedRoom !== "global" ? requestedRoom : "";
+
+  if (cleanReq) {
+    const target = statuses.find((s) => s.id === cleanReq);
+    if (target && target.players < MAX_PLAYERS_PER_SERVER) {
+      return { roomId: target.id, redirected: false, statuses };
+    }
+  }
+
+  // Prefer servers below the 25-player balance threshold, picking the least populated
+  const underBalance = statuses.filter((s) => s.players < BALANCE_THRESHOLD).sort((a, b) => a.players - b.players);
+  if (underBalance.length > 0) {
+    return { roomId: underBalance[0].id, redirected: Boolean(cleanReq && cleanReq !== underBalance[0].id), statuses };
+  }
+
+  // Otherwise pick the least populated server under the 40-player hard cap
+  const available = statuses.filter((s) => s.players < MAX_PLAYERS_PER_SERVER).sort((a, b) => a.players - b.players);
+  if (available.length > 0) {
+    return { roomId: available[0].id, redirected: Boolean(cleanReq && cleanReq !== available[0].id), statuses };
+  }
+
+  return { roomId: "server-1", redirected: true, full: true, statuses };
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return jsonResponse({ ok: true });
+
     if (url.pathname === "/api/verify-turnstile" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "Invalid JSON" }, 400); }
       return (await verifyTurnstile(body.token, env.TURNSTILE_SECRET_KEY, request.headers.get("CF-Connecting-IP") || "")) ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
-    if (url.pathname === "/status" || url.pathname === "/ws") return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName((url.searchParams.get("room") || "global").slice(0, 32))).fetch(request);
-    return new Response("rpgreborn world worker v9.5 ok", { status: 200 });
+
+    if (url.pathname === "/servers") {
+      const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
+      return jsonResponse({
+        ok: true,
+        version: "v9.6",
+        maxPlayersPerServer: MAX_PLAYERS_PER_SERVER,
+        balanceThreshold: BALANCE_THRESHOLD,
+        servers: statuses,
+      });
+    }
+
+    if (url.pathname === "/status") {
+      const roomName = (url.searchParams.get("room") || "server-1").slice(0, 32);
+      return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
+    }
+
+    if (url.pathname === "/ws") {
+      const requested = (url.searchParams.get("room") || "auto").slice(0, 32);
+      const picked = await pickBalancedServer(env, requested);
+      const nextUrl = new URL(request.url);
+      nextUrl.searchParams.set("room", picked.roomId);
+      const newReq = new Request(nextUrl.toString(), request);
+      return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(picked.roomId)).fetch(newReq);
+    }
+
+    return new Response("rpgreborn world worker v9.6 ok", { status: 200 });
   },
 };
 
@@ -691,13 +791,25 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v9.5", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v9.6", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
-    const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48), accountId = String(url.searchParams.get("accountId") || "").slice(0, 64), username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
+    const roomId = String(url.searchParams.get("room") || "server-1").slice(0, 32);
+    const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48);
+    const accountId = String(url.searchParams.get("accountId") || "").slice(0, 64);
+    const username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
     if (!clientId || !accountId || !username) return new Response("Missing identity", { status: 400 });
+
+    if (this.sessions.size >= MAX_PLAYERS_PER_SERVER && !this.accountSockets.has(accountId)) {
+      return new Response("Server full (40/40)", { status: 503 });
+    }
+
     const [client, server] = Object.values(new WebSocketPair()); server.accept();
-    const prev = this.accountSockets.get(accountId); if (prev && prev !== server) { try { prev.send(JSON.stringify({ type: "kicked", reason: "Signed in on another device" })); prev.close(4001); } catch {} this.cleanupSocket(prev); }
+    const prev = this.accountSockets.get(accountId);
+    if (prev && prev !== server) {
+      try { prev.send(JSON.stringify({ type: "kicked", reason: "Signed in on another device" })); prev.close(4001); } catch {}
+      this.cleanupSocket(prev);
+    }
 
     const nowInit = Date.now();
     const meta = {
@@ -710,9 +822,20 @@ export class ArenaRoom {
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
     };
-    this.sessions.set(server, meta); this.accountSockets.set(accountId, meta); this.ensureTickLoop();
+    this.sessions.set(server, meta); this.accountSockets.set(accountId, server); this.ensureTickLoop();
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.5", questSlot: getQuestSlot(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({
+      type: "snapshot",
+      serverVersion: "v9.6",
+      roomId,
+      serverName: roomId.replace("server-", "Server "),
+      questSlot: getQuestSlot(nowInit),
+      mobCount: this.mobs.size,
+      players: playersSnap,
+      mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
+      coins: [...this.coins.values()].map((c) => this.serializeCoin(c)),
+      items: [...this.items.values()].map((d) => this.serializeItem(d)),
+    }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now(); if (now - meta.windowStart >= RATE_WINDOW_MS) { meta.windowStart = now; meta.msgCount = 0; meta.attackCount = 0; }
@@ -750,7 +873,7 @@ export class ArenaRoom {
       if (msg.type === "accept_quest") {
         if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) return; ensureQuestSlot(meta, now);
         const def = QUEST_DEFS[String(msg.questId || "")]; if (!def) return;
-        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed! Refreshes every 15 minutes." })); return; }
+        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed! Refreshes every 20 minutes." })); return; }
         if (meta.activeQuest) return;
         meta.activeQuest = { id: def.id, progress: 0 }; this.sendQuestSync(server, meta);
         server.send(JSON.stringify({ type: "quest_result", ok: true, message: `Accepted: ${def.title}` })); return;
@@ -762,7 +885,7 @@ export class ArenaRoom {
         meta.coins = ceilCoins(meta.coins + def.coinReward); this.grantXpToMeta(meta, def.xpReward);
         meta.completedQuests.push(def.id); meta.completedDayUTC = getQuestSlot(now); meta.activeQuest = null;
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta);
-        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward}c & +${def.xpReward} XP (Refreshes in 15m)` })); return;
+        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward}c & +${def.xpReward} XP (Refreshes in 20m)` })); return;
       }
 
       if (msg.type === "change_class") {
@@ -821,6 +944,60 @@ export class ArenaRoom {
       if (msg.type === "projectile" && !meta.isDead && !isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) {
         const ok = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt", "storm_bolt", "tamer_bolt"]);
         this.broadcast({ type: "projectile", ownerId: meta.clientId, kind: ok.has(msg.kind) ? msg.kind : "arrow", x: Number(msg.x) || meta.x, y: Number(msg.y) || meta.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, angle: Number(msg.angle) || 0, damage: Math.max(0, Math.min(35, Number(msg.damage) || 3)), damageType: msg.damageType === "magical" ? "magical" : "physical", radius: Number(msg.radius) || 5, splashRadius: Number(msg.splashRadius) || 0, pierceLeft: Math.max(0, Math.min(3, Math.floor(Number(msg.pierceLeft) || 0))), traveled: 0, maxDist: Math.max(20, Math.min(460, Number(msg.maxDist) || 200)), t: now }, server);
+        return;
+      }
+
+      // Restored PvP hit & hit_result handlers (fixes Wizard and all player-vs-player damage)
+      if (msg.type === "hit" && !meta.isDead && !isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) {
+        if (now - meta.joinedAt < SPAWN_SHIELD_MS || (msg.hitKind === "melee" && meta.block)) return;
+        if (++meta.attackCount > MAX_ATTACKS_PER_SEC) return;
+        const hitId = String(msg.hitId || "").slice(0, 64);
+        if (!hitId || meta.seenHits.has(hitId)) return;
+        meta.seenHits.add(hitId);
+        if (meta.seenHits.size > 200) meta.seenHits.clear();
+        const target = this.findByClientId(String(msg.targetId || ""));
+        if (!target || target.meta.isDead || now - target.meta.joinedAt < SPAWN_SHIELD_MS || isPointInSafeZone(target.meta.x + 16, target.meta.y + 20, 0)) return;
+        meta.combatUntil = now + COMBAT_TAG_MS;
+        target.meta.combatUntil = now + COMBAT_TAG_MS;
+        target.meta.lastAttackerId = meta.clientId;
+        target.meta.lastAttackerName = meta.username;
+        target.meta.lastAttackerAt = now;
+        try {
+          target.sock.send(JSON.stringify({
+            type: "hit",
+            hitId,
+            attackerId: meta.clientId,
+            attackerName: meta.username,
+            targetId: target.meta.clientId,
+            amount: Math.max(0.5, Math.min(35, Number(msg.amount) || 1)),
+            damageType: msg.damageType === "magical" ? "magical" : "physical",
+            t: now,
+          }));
+        } catch {}
+        return;
+      }
+
+      if (msg.type === "hit_result") {
+        const attackerId = String(msg.attackerId || "");
+        const finalDmg = Math.max(0, Math.min(35, Number(msg.finalDamage) || 0));
+        if (attackerId && attackerId !== meta.clientId && finalDmg > 0) {
+          const rec = meta.damageLog.get(attackerId) || { damage: 0, hits: 0, firstHitAt: now, lastHitAt: now };
+          rec.damage += finalDmg; rec.hits += 1; rec.lastHitAt = now; meta.damageLog.set(attackerId, rec);
+        }
+        const attacker = this.findByClientId(attackerId);
+        if (!attacker) return;
+        try {
+          attacker.sock.send(JSON.stringify({
+            type: "hit_result",
+            hitId: String(msg.hitId || "").slice(0, 64),
+            targetId: meta.clientId,
+            finalDamage: finalDmg,
+            blockedPct: Math.max(0, Math.min(35, Math.round(Number(msg.blockedPct) || 0))),
+            damageType: msg.damageType === "magical" ? "magical" : "physical",
+            x: Number(msg.x) || meta.x,
+            y: Number(msg.y) || meta.y,
+          }));
+        } catch {}
         return;
       }
 
