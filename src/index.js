@@ -5,7 +5,8 @@ const MAX_SPEED_PX_PER_SEC = 520;
 const SPAWN_SHIELD_MS = 3000;
 const COMBAT_TAG_MS = 15000;
 const QUEST_REFRESH_MS = 20 * 60 * 1000;
-const AFK_COIN_INTERVAL_MS = 60 * 1000;
+const AFK_COINS_PER_MIN = 3.5;
+const AFK_COIN_INTERVAL_MS = (60 * 1000) / AFK_COINS_PER_MIN; // ~17.14s per coin (exact 3.5 coins/min)
 const MOB_TICK_MS = 100;
 const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
@@ -746,7 +747,7 @@ export class ArenaRoom {
         this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) }, sock);
       }
 
-      // Top-right Safe Town AFK Box: awards 1 coin per minute while standing inside
+      // Top-right Safe Town AFK Box: awards 1 coin every ~17.14s (3.5 coins/min) while standing inside
       if (isPointInAfkZone(pm.x + 16, pm.y + 20)) {
         pm.afkMs = (pm.afkMs || 0) + dt * 1000;
         if (pm.afkMs >= AFK_COIN_INTERVAL_MS) {
