@@ -25,7 +25,6 @@ const ARCHER_UNLOCK_LEVEL = 2;
 const ARCHER_UNLOCK_COINS = 25;
 const WIZARD_UNLOCK_LEVEL = 5;
 const WIZARD_UNLOCK_COINS = 100;
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 const WORLD_W = 5200;
 const WORLD_H = 3400;
@@ -86,12 +85,11 @@ const GATE_SLIME_SPOTS = [
   { x: 2600, y: 2130 },
 ];
 
-// 4 guaranteed Stone Golem spawns right along the 4 Stone Ruins road entrances
 const RUIN_GOLEM_SPOTS = [
-  { x: 1300, y: 1700 }, // West Road entrance to Stone Ruins
-  { x: 3900, y: 1700 }, // East Road entrance to Stone Ruins
-  { x: 2600, y: 610 },  // North Road entrance to Stone Ruins
-  { x: 2600, y: 2790 }, // South Road entrance to Stone Ruins
+  { x: 1300, y: 1700 },
+  { x: 3900, y: 1700 },
+  { x: 2600, y: 610 },
+  { x: 2600, y: 2790 },
 ];
 
 const CLASSES = {
@@ -191,14 +189,14 @@ const QUEST_DEFS = {
   ruin_golem_1: { id: "ruin_golem_1", title: "Stone Breaker", targetType: "golem_E", targetCount: 2, coinReward: 70, xpReward: 280 },
 };
 
-function getTodayIST(nowMs = Date.now()) {
-  return new Date(nowMs + IST_OFFSET_MS).toISOString().slice(0, 10);
+function getTodayUTC(nowMs = Date.now()) {
+  return new Date(nowMs).toISOString().slice(0, 10);
 }
 
 function ensureQuestDay(meta, now = Date.now()) {
-  const today = getTodayIST(now);
-  if (meta.completedDayIST !== today) {
-    meta.completedDayIST = today;
+  const today = getTodayUTC(now);
+  if (meta.completedDayUTC !== today) {
+    meta.completedDayUTC = today;
     meta.completedQuests = [];
     return true;
   }
@@ -272,7 +270,7 @@ function circleHitsObstacle(cx, cy, radius) {
 }
 
 function sanitizeQuestState(rawQuest, rawCompleted, rawDay, now = Date.now()) {
-  const today = getTodayIST(now);
+  const today = getTodayUTC(now);
   const completed = [];
   if (rawDay === today && Array.isArray(rawCompleted)) {
     for (const qId of rawCompleted) if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
@@ -283,7 +281,7 @@ function sanitizeQuestState(rawQuest, rawCompleted, rawDay, now = Date.now()) {
     const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
     if (!completed.includes(def.id)) active = { id: def.id, progress };
   }
-  return { activeQuest: active, completedQuests: completed, completedDayIST: today };
+  return { activeQuest: active, completedQuests: completed, completedDayUTC: today };
 }
 
 function makeStarter(classId, seqFn) {
@@ -444,7 +442,7 @@ export default {
       const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
-    return new Response("rpgreborn world worker v8.1 ok", { status: 200 });
+    return new Response("rpgreborn world worker v8.2 ok", { status: 200 });
   },
 };
 
@@ -459,7 +457,7 @@ export class ArenaRoom {
     this.items = new Map();
     this.tickTimer = null;
     this.lastTickAt = Date.now();
-    this.lastQuestDayIST = getTodayIST();
+    this.lastQuestDayUTC = getTodayUTC();
     this.seq = 1;
     this.initMobs();
   }
@@ -526,7 +524,6 @@ export class ArenaRoom {
   initMobs() {
     this.mobs.clear();
     const now = Date.now();
-    // 4 guaranteed gate E-tier Slimes
     GATE_SLIME_SPOTS.forEach((spot, i) => {
       const cfg = MOB_TYPES.slime_E;
       this.mobs.set(`slime_E_gate_${i + 1}`, {
@@ -536,7 +533,6 @@ export class ArenaRoom {
         nextWanderAt: now + 1200 + i * 400, respawnAt: 0, seenHits: new Set(),
       });
     });
-    // 4 guaranteed Stone Golems guarding the 4 Stone Ruins road entrances
     RUIN_GOLEM_SPOTS.forEach((spot, i) => {
       const cfg = MOB_TYPES.golem_E;
       this.mobs.set(`golem_E_gate_${i + 1}`, {
@@ -599,7 +595,7 @@ export class ArenaRoom {
 
   sendQuestSync(sock, meta) {
     if (!sock) return;
-    try { sock.send(JSON.stringify({ type: "quest_sync", activeQuest: meta.activeQuest, completedQuests: meta.completedQuests, completedDayIST: meta.completedDayIST })); } catch {}
+    try { sock.send(JSON.stringify({ type: "quest_sync", activeQuest: meta.activeQuest, completedQuests: meta.completedQuests, completedDayUTC: meta.completedDayUTC })); } catch {}
   }
 
   findByClientId(clientId) {
@@ -733,9 +729,9 @@ export class ArenaRoom {
     const now = Date.now(), dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
 
-    const todayIST = getTodayIST(now);
-    if (this.lastQuestDayIST !== todayIST) {
-      this.lastQuestDayIST = todayIST;
+    const todayUTC = getTodayUTC(now);
+    if (this.lastQuestDayUTC !== todayUTC) {
+      this.lastQuestDayUTC = todayUTC;
       for (const [sock, pm] of this.sessions.entries()) if (ensureQuestDay(pm, now)) this.sendQuestSync(sock, pm);
     }
 
@@ -847,7 +843,7 @@ export class ArenaRoom {
       let alive = 0;
       const byType = { slime_E: 0, slime_D: 0, slime_C: 0, spider_E: 0, spider_D: 0, golem_E: 0 };
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v8.1", worldSize: `${WORLD_W}x${WORLD_H}`, todayIST: getTodayIST(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v8.2", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48);
@@ -872,7 +868,7 @@ export class ArenaRoom {
       clientId, accountId, username, joinedAt: nowInit, x: SPAWN_POS.x, y: SPAWN_POS.y, vx: 0, vy: 0,
       hp: 100, maxHp: 100, level: 1, xp: 0, coins: 0, wizardUnlocked: false, archerUnlocked: false,
       inventory: [], equipped: { weapon: null, armor: null }, hotbar: Array(HOTBAR_SLOTS).fill(null),
-      activeQuest: null, completedQuests: [], completedDayIST: getTodayIST(nowInit),
+      activeQuest: null, completedQuests: [], completedDayUTC: getTodayUTC(nowInit),
       syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, combatUntil: 0,
       lastSafeHealAt: nowInit, lastAttackerId: "", lastAttackerName: "", lastAttackerAt: 0,
       damageLog: new Map(), facing: "right", classId: "basic_swordsman",
@@ -886,7 +882,7 @@ export class ArenaRoom {
 
     const playersSnap = [];
     for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v8.1", todayIST: getTodayIST(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v8.2", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now();
@@ -913,8 +909,8 @@ export class ArenaRoom {
         const clean = sanitizeInventory(msg.inventory, msg.equipped, msg.hotbar, meta.classId);
         meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar;
         meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp;
-        const qClean = sanitizeQuestState(msg.activeQuest, msg.completedQuests, msg.completedDayIST, now);
-        meta.activeQuest = qClean.activeQuest; meta.completedQuests = qClean.completedQuests; meta.completedDayIST = qClean.completedDayIST;
+        const qClean = sanitizeQuestState(msg.activeQuest, msg.completedQuests, msg.completedDayUTC, now);
+        meta.activeQuest = qClean.activeQuest; meta.completedQuests = qClean.completedQuests; meta.completedDayUTC = qClean.completedDayUTC;
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta);
         return;
       }
@@ -923,7 +919,7 @@ export class ArenaRoom {
         if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) return;
         ensureQuestDay(meta, now);
         const def = QUEST_DEFS[String(msg.questId || "")]; if (!def) return;
-        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed today! Refreshes at 12:00 AM IST." })); return; }
+        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed today! Refreshes at 12:00 AM UTC." })); return; }
         if (meta.activeQuest) { server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Finish or abandon your current quest first." })); return; }
         meta.activeQuest = { id: def.id, progress: 0 };
         this.sendQuestSync(server, meta);
@@ -946,9 +942,9 @@ export class ArenaRoom {
         if (!def || meta.activeQuest.progress < def.targetCount) return;
         meta.coins = ceilCoins(meta.coins + def.coinReward);
         this.grantXpToMeta(meta, def.xpReward);
-        meta.completedQuests.push(def.id); meta.completedDayIST = getTodayIST(now); meta.activeQuest = null;
+        meta.completedQuests.push(def.id); meta.completedDayUTC = getTodayUTC(now); meta.activeQuest = null;
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta);
-        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward} Coins & +${def.xpReward} XP (Resets 12 AM IST)` }));
+        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward} Coins & +${def.xpReward} XP (Resets 12 AM UTC)` }));
         this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
         return;
       }
