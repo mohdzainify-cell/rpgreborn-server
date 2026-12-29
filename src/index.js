@@ -1,7 +1,7 @@
 const RATE_WINDOW_MS = 1000;
 const MAX_MSGS_PER_SEC = 55;
 const MAX_ATTACKS_PER_SEC = 8;
-const MAX_SPEED_PX_PER_SEC = 480;
+const MAX_SPEED_PX_PER_SEC = 520;
 const SPAWN_SHIELD_MS = 3000;
 const COMBAT_TAG_MS = 15000;
 const MOB_TICK_MS = 100;
@@ -115,33 +115,51 @@ const BASE_TAME_CHANCE = {
 };
 
 const ITEM_DEFS = {
+  // Swordsman weapons
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
   stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 20, shop: "weapon_shop" },
   iron_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop" },
+  obsidian_blade: { type: "weapon", classReq: "basic_swordsman", price: 75, shop: "weapon_shop" },
+
+  // Archer weapons
   wooden_bow: { type: "weapon", classReq: "archer" },
   reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop" },
   shredder_bow: { type: "weapon", classReq: "archer", price: 45, shop: "weapon_shop", pierceCount: 1 },
+  viper_longbow: { type: "weapon", classReq: "archer", price: 75, shop: "weapon_shop", pierceCount: 2 },
+
+  // Wizard weapons
   oak_staff: { type: "weapon", classReq: "wizard", element: "arcane" },
   ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop" },
   tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop" },
+  storm_staff: { type: "weapon", classReq: "wizard", element: "lightning", price: 75, shop: "weapon_shop" },
 
-  // Tamer Staffs (low direct damage; pets do the heavy fighting)
+  // Tamer weapons
   basic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.0 },
   beastmaster_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.18, price: 180, shop: "weapon_shop" },
   mythic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.35, price: 400, shop: "weapon_shop" },
+  sovereign_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.50, price: 650, shop: "weapon_shop" },
 
+  // Starter Armors
   swordsman_leather: { type: "armor", classReq: "basic_swordsman", bonusHp: 0, speedMult: 1 },
   archer_leather: { type: "armor", classReq: "archer", bonusHp: 0, speedMult: 1 },
   apprentice_robe: { type: "armor", classReq: "wizard", bonusHp: 0, speedMult: 1 },
 
+  // Armoury Armors (3 upgrades per class)
   chainmail_vest: { type: "armor", classReq: "basic_swordsman", price: 35, shop: "armoury", bonusHp: 0, speedMult: 1 },
   knight_plate: { type: "armor", classReq: "basic_swordsman", price: 65, shop: "armoury", bonusHp: 20, speedMult: 1 },
+  dragonscale_plate: { type: "armor", classReq: "basic_swordsman", price: 120, shop: "armoury", bonusHp: 40, speedMult: 1 },
+
   scout_tunic: { type: "armor", classReq: "archer", price: 35, shop: "armoury", bonusHp: 0, speedMult: 1.12 },
   windstrider_cloak: { type: "armor", classReq: "archer", price: 65, shop: "armoury", bonusHp: 0, speedMult: 1.22 },
+  shadowleaf_mantle: { type: "armor", classReq: "archer", price: 120, shop: "armoury", bonusHp: 0, speedMult: 1.28 },
+
   scholar_mantle: { type: "armor", classReq: "wizard", price: 35, shop: "armoury", bonusHp: 10, speedMult: 1 },
   archmage_vestment: { type: "armor", classReq: "wizard", price: 65, shop: "armoury", bonusHp: 25, speedMult: 1 },
+  celestial_robe: { type: "armor", classReq: "wizard", price: 120, shop: "armoury", bonusHp: 40, speedMult: 1 },
+
   beast_hide: { type: "armor", classReq: "tamer", price: 45, shop: "armoury", bonusHp: 15, speedMult: 1 },
   alpha_harness: { type: "armor", classReq: "tamer", price: 90, shop: "armoury", bonusHp: 30, speedMult: 1.1 },
+  overlord_regalia: { type: "armor", classReq: "tamer", price: 180, shop: "armoury", bonusHp: 45, speedMult: 1.15 },
 
   health_potion: { type: "consumable", effect: "heal", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, healAmount: POTION_HEAL_AMOUNT },
   speed_potion: { type: "consumable", effect: "speed", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationMs: SPEED_POTION_DURATION_MS },
@@ -301,7 +319,7 @@ export default {
       return (await verifyTurnstile(body.token, env.TURNSTILE_SECRET_KEY, request.headers.get("CF-Connecting-IP") || "")) ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
     if (url.pathname === "/status" || url.pathname === "/ws") return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName((url.searchParams.get("room") || "global").slice(0, 32))).fetch(request);
-    return new Response("rpgreborn world worker v9.1 ok", { status: 200 });
+    return new Response("rpgreborn world worker v9.2 ok", { status: 200 });
   },
 };
 
@@ -342,10 +360,11 @@ export class ArenaRoom {
     GATE_SLIME_SPOTS.forEach((s, i) => add(`slime_E_gate_${i + 1}`, "slime_E", i, s));
     RUIN_GOLEM_SPOTS.forEach((s, i) => add(`golem_E_gate_${i + 1}`, "golem_E", i, s));
     MARSH_WITCH_SPOTS.forEach((s, i) => add(`witch_E_gate_${i + 1}`, "witch_E", i, s));
+    // +5% mob density overall (53 total mobs vs 50 previously)
     const roster = [
-      ...Array.from({ length: 4 }, (_, i) => ["slime_E", i + 1, i % 4]),
-      ...Array.from({ length: 5 }, (_, i) => ["slime_D", i + 1, i % 4]),
-      ...Array.from({ length: 5 }, (_, i) => ["spider_E", i + 1, i % 4]),
+      ...Array.from({ length: 5 }, (_, i) => ["slime_E", i + 1, i % 4]),
+      ...Array.from({ length: 6 }, (_, i) => ["slime_D", i + 1, i % 4]),
+      ...Array.from({ length: 6 }, (_, i) => ["spider_E", i + 1, i % 4]),
       ...Array.from({ length: 4 }, (_, i) => ["slime_C", i + 1, i % 4]),
       ...Array.from({ length: 4 }, (_, i) => ["spider_D", i + 1, i % 4]),
       ...Array.from({ length: 4 }, (_, i) => ["golem_E", i + 1, i % 4]),
@@ -385,7 +404,6 @@ export class ArenaRoom {
     meta.wizardUnlocked = false; if (wasWizard) meta.classId = "basic_swordsman";
     meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
     meta.level = keptProg.level; meta.xp = keptProg.xp; meta.coins = keptCoins;
-    // Pets survive owner's death only if not killed directly; clear only on permadeath
     const clean = sanitizeInventory(kept, meta.equipped, meta.hotbar, meta.classId);
     meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar; meta.maxHp = computePlayerMaxHp(meta); meta.damageLog.clear();
     if (sock) { this.sendInvSync(sock, meta); try { sock.send(JSON.stringify({ type: "death_resolved", prevLevel: prevLvl, keptLevel: keptProg.level, keptXp: keptProg.xp, keptCoins, droppedCoins: dropped, resetToStarterPick: wasWizard })); } catch {} }
@@ -432,7 +450,6 @@ export class ArenaRoom {
         this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) }, sock);
       }
 
-      // Update up to 5 pets in a neat formation around the owner
       if (Array.isArray(pm.pets) && pm.pets.length > 0) {
         for (let i = pm.pets.length - 1; i >= 0; i -= 1) {
           const pet = pm.pets[i];
@@ -488,7 +505,6 @@ export class ArenaRoom {
         this.broadcast({ type: "mob_regen", mobId: m.id, amount: 28, hp: m.hp });
       }
 
-      // Mobs can target either a player OR a tamed pet (permadeath if pet HP hits 0)
       let tSock = null, tMeta = null, tPetIdx = -1, best = cfg.aggroRadius;
       for (const [sock, pm] of this.sessions.entries()) {
         if (pm.isDead || now - pm.joinedAt < SPAWN_SHIELD_MS || distanceOutsideSafeZone(pm.x + 16, pm.y + 20) < minTown - 12) continue;
@@ -588,7 +604,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v9.1", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v9.2", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48), accountId = String(url.searchParams.get("accountId") || "").slice(0, 64), username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
@@ -607,9 +623,9 @@ export class ArenaRoom {
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
     };
-    this.sessions.set(server, meta); this.accountSockets.set(accountId, meta); this.ensureTickLoop();
+    this.sessions.set(server, meta); this.accountSockets.set(accountId, server); this.ensureTickLoop();
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.1", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.2", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now(); if (now - meta.windowStart >= RATE_WINDOW_MS) { meta.windowStart = now; meta.msgCount = 0; meta.attackCount = 0; }
@@ -714,22 +730,21 @@ export class ArenaRoom {
       }
 
       if (msg.type === "projectile" && !meta.isDead && !isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) {
-        const ok = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt", "tamer_bolt"]);
-        this.broadcast({ type: "projectile", ownerId: meta.clientId, kind: ok.has(msg.kind) ? msg.kind : "arrow", x: Number(msg.x) || meta.x, y: Number(msg.y) || meta.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, angle: Number(msg.angle) || 0, damage: Math.max(0, Math.min(30, Number(msg.damage) || 3)), damageType: msg.damageType === "magical" ? "magical" : "physical", radius: Number(msg.radius) || 5, splashRadius: Number(msg.splashRadius) || 0, pierceLeft: Math.max(0, Math.min(3, Math.floor(Number(msg.pierceLeft) || 0))), traveled: 0, maxDist: Math.max(20, Math.min(440, Number(msg.maxDist) || 200)), t: now }, server);
+        const ok = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt", "storm_bolt", "tamer_bolt"]);
+        this.broadcast({ type: "projectile", ownerId: meta.clientId, kind: ok.has(msg.kind) ? msg.kind : "arrow", x: Number(msg.x) || meta.x, y: Number(msg.y) || meta.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, angle: Number(msg.angle) || 0, damage: Math.max(0, Math.min(35, Number(msg.damage) || 3)), damageType: msg.damageType === "magical" ? "magical" : "physical", radius: Number(msg.radius) || 5, splashRadius: Number(msg.splashRadius) || 0, pierceLeft: Math.max(0, Math.min(3, Math.floor(Number(msg.pierceLeft) || 0))), traveled: 0, maxDist: Math.max(20, Math.min(460, Number(msg.maxDist) || 200)), t: now }, server);
         return;
       }
 
       if (msg.type === "mob_hit" && !meta.isDead && !isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) {
         const mob = this.mobs.get(String(msg.mobId || "")); if (!mob?.alive) return;
-        const amt = Math.max(0.5, Math.min(30, Number(msg.amount) || 1));
+        const amt = Math.max(0.5, Math.min(35, Number(msg.amount) || 1));
         mob.hp = Math.max(0, Math.round((mob.hp - amt) * 10) / 10); mob.aggro = true; meta.combatUntil = now + COMBAT_TAG_MS;
         this.broadcast({ type: "mob_damaged", mobId: mob.id, attackerId: meta.clientId, amount: amt, hp: mob.hp, damageType: msg.damageType === "magical" ? "magical" : "physical" });
         if (mob.hp <= 0) {
           const cfg = MOB_TYPES[mob.typeKey]; mob.alive = false; mob.vx = 0; mob.vy = 0; mob.aggro = false; mob.respawnAt = now + MOB_RESPAWN_MS;
           this.broadcast({ type: "mob_killed", mobId: mob.id, killerId: meta.clientId });
-          // Taming roll when killed with a Tamer Staff (max 5 pets)
           const wId = getEquippedItemId(meta, "weapon");
-          if (meta.classId === "tamer" && wId && wId.includes("tamer_staff")) {
+          if (meta.classId === "tamer" && wId && (wId.includes("tamer_staff") || wId === "sovereign_staff")) {
             if ((meta.pets || []).length >= MAX_PETS) {
               try { server.send(JSON.stringify({ type: "tame_full", maxPets: MAX_PETS })); } catch {}
             } else {
