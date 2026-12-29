@@ -3,7 +3,7 @@ const MAX_MSGS_PER_SEC = 55;
 const MAX_ATTACKS_PER_SEC = 8;
 const MAX_SPEED_PX_PER_SEC = 440;
 const SPAWN_SHIELD_MS = 3000;
-const COMBAT_TAG_MS = 15000; // Nerfed from 30s to 15s
+const COMBAT_TAG_MS = 15000;
 const ASSIST_WINDOW_MS = 12000;
 const ASSIST_MIN_HITS = 2;
 const MOB_TICK_MS = 100;
@@ -86,6 +86,14 @@ const GATE_SLIME_SPOTS = [
   { x: 2600, y: 2130 },
 ];
 
+// 4 guaranteed Stone Golem spawns right along the 4 Stone Ruins road entrances
+const RUIN_GOLEM_SPOTS = [
+  { x: 1300, y: 1700 }, // West Road entrance to Stone Ruins
+  { x: 3900, y: 1700 }, // East Road entrance to Stone Ruins
+  { x: 2600, y: 610 },  // North Road entrance to Stone Ruins
+  { x: 2600, y: 2790 }, // South Road entrance to Stone Ruins
+];
+
 const CLASSES = {
   basic_swordsman: { starterWeapon: "wooden_sword", starterArmor: "swordsman_leather" },
   archer: { starterWeapon: "wooden_bow", starterArmor: "archer_leather" },
@@ -103,12 +111,10 @@ const ITEM_DEFS = {
   ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop" },
   tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop" },
 
-  // Starter armors
   swordsman_leather: { type: "armor", classReq: "basic_swordsman", bonusHp: 0, speedMult: 1 },
   archer_leather: { type: "armor", classReq: "archer", bonusHp: 0, speedMult: 1 },
   apprentice_robe: { type: "armor", classReq: "wizard", bonusHp: 0, speedMult: 1 },
 
-  // Armoury armors (2 per class with unique perks)
   chainmail_vest: { type: "armor", classReq: "basic_swordsman", price: 35, shop: "armoury", bonusHp: 0, speedMult: 1 },
   knight_plate: { type: "armor", classReq: "basic_swordsman", price: 65, shop: "armoury", bonusHp: 20, speedMult: 1 },
   scout_tunic: { type: "armor", classReq: "archer", price: 35, shop: "armoury", bonusHp: 0, speedMult: 1.12 },
@@ -171,8 +177,8 @@ const MOB_TYPES = {
   golem_E: {
     kind: "golem", tier: "E", label: "[E] Stone Golem",
     maxHp: 140, damage: 14, xpReward: 110, coinDrop: 14,
-    speed: 36, aggroRadius: 230, attackRange: 48, attackCooldownMs: 1750,
-    radius: 21, minSafeZoneDist: 760,
+    speed: 36, aggroRadius: 240, attackRange: 48, attackCooldownMs: 1750,
+    radius: 21, minSafeZoneDist: 720,
   },
 };
 
@@ -438,7 +444,7 @@ export default {
       const roomName = (url.searchParams.get("room") || "global").slice(0, 32);
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomName)).fetch(request);
     }
-    return new Response("rpgreborn world worker v8 ok", { status: 200 });
+    return new Response("rpgreborn world worker v8.1 ok", { status: 200 });
   },
 };
 
@@ -471,7 +477,7 @@ export class ArenaRoom {
       spider_E: { min: 440, max: 720 },
       slime_C: { min: 740, max: 1180 },
       spider_D: { min: 760, max: 1220 },
-      golem_E: { min: 780, max: 1320 },
+      golem_E: { min: 760, max: 1180 },
     };
     const band = bands[typeKey] || bands.slime_E;
     const preferredSide = forcedSide >= 0 ? forcedSide : Math.floor(Math.random() * 4);
@@ -508,7 +514,7 @@ export class ArenaRoom {
     }
 
     const fallbacks = {
-      golem_E: [{ x: 640, y: TOWN_CENTER.y, side: 0 }, { x: 4560, y: TOWN_CENTER.y, side: 1 }, { x: TOWN_CENTER.x, y: 340, side: 2 }, { x: TOWN_CENTER.x, y: 3060, side: 3 }],
+      golem_E: [{ x: 1300, y: 1700, side: 0 }, { x: 3900, y: 1700, side: 1 }, { x: 2600, y: 610, side: 2 }, { x: 2600, y: 2790, side: 3 }],
       spider_D: [{ x: 780, y: TOWN_CENTER.y - 260, side: 0 }, { x: 4420, y: TOWN_CENTER.y + 260, side: 1 }, { x: TOWN_CENTER.x + 280, y: 420, side: 2 }, { x: TOWN_CENTER.x - 280, y: 2980, side: 3 }],
       slime_C: [{ x: 840, y: TOWN_CENTER.y + 260, side: 0 }, { x: 4360, y: TOWN_CENTER.y - 260, side: 1 }, { x: TOWN_CENTER.x - 280, y: 440, side: 2 }, { x: TOWN_CENTER.x + 280, y: 2960, side: 3 }],
       spider_E: [{ x: 1460, y: TOWN_CENTER.y, side: 0 }, { x: 3740, y: TOWN_CENTER.y, side: 1 }, { x: TOWN_CENTER.x, y: 820, side: 2 }, { x: TOWN_CENTER.x, y: 2580, side: 3 }],
@@ -520,6 +526,7 @@ export class ArenaRoom {
   initMobs() {
     this.mobs.clear();
     const now = Date.now();
+    // 4 guaranteed gate E-tier Slimes
     GATE_SLIME_SPOTS.forEach((spot, i) => {
       const cfg = MOB_TYPES.slime_E;
       this.mobs.set(`slime_E_gate_${i + 1}`, {
@@ -527,6 +534,16 @@ export class ArenaRoom {
         x: spot.x, y: spot.y, vx: 0, vy: 0, hp: cfg.maxHp, maxHp: cfg.maxHp, alive: true, aggro: false,
         lastAttackAt: 0, lastWebAt: 0, nextRegenAt: 0, wanderX: spot.x, wanderY: spot.y,
         nextWanderAt: now + 1200 + i * 400, respawnAt: 0, seenHits: new Set(),
+      });
+    });
+    // 4 guaranteed Stone Golems guarding the 4 Stone Ruins road entrances
+    RUIN_GOLEM_SPOTS.forEach((spot, i) => {
+      const cfg = MOB_TYPES.golem_E;
+      this.mobs.set(`golem_E_gate_${i + 1}`, {
+        id: `golem_E_gate_${i + 1}`, typeKey: "golem_E", kind: cfg.kind, tier: cfg.tier, side: i, fixedHome: spot,
+        x: spot.x, y: spot.y, vx: 0, vy: 0, hp: cfg.maxHp, maxHp: cfg.maxHp, alive: true, aggro: false,
+        lastAttackAt: 0, lastWebAt: 0, nextRegenAt: 0, wanderX: spot.x, wanderY: spot.y,
+        nextWanderAt: now + 1500 + i * 350, respawnAt: 0, seenHits: new Set(),
       });
     });
     const roster = [
@@ -803,7 +820,6 @@ export class ArenaRoom {
     if (this.sessions.size > 0) this.broadcast({ type: "mobs_tick", mobs: snap });
   }
 
-  // Refresh / disconnect no longer kills the player or triggers combat-log death
   cleanupSocket(socket) {
     const meta = this.sessions.get(socket);
     if (!meta) return;
@@ -831,7 +847,7 @@ export class ArenaRoom {
       let alive = 0;
       const byType = { slime_E: 0, slime_D: 0, slime_C: 0, spider_E: 0, spider_D: 0, golem_E: 0 };
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v8", worldSize: `${WORLD_W}x${WORLD_H}`, todayIST: getTodayIST(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v8.1", worldSize: `${WORLD_W}x${WORLD_H}`, todayIST: getTodayIST(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48);
@@ -870,7 +886,7 @@ export class ArenaRoom {
 
     const playersSnap = [];
     for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v8", todayIST: getTodayIST(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v8.1", todayIST: getTodayIST(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now();
