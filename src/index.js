@@ -4,6 +4,7 @@ const MAX_ATTACKS_PER_SEC = 8;
 const MAX_SPEED_PX_PER_SEC = 520;
 const SPAWN_SHIELD_MS = 3000;
 const COMBAT_TAG_MS = 15000;
+const QUEST_REFRESH_MS = 15 * 60 * 1000;
 const MOB_TICK_MS = 100;
 const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
@@ -87,7 +88,6 @@ const RUIN_GOLEM_SPOTS = [
   { x: 3200, y: 3190 },
 ];
 
-// 8 guaranteed D-Tier Stone Golem guardians in the outer ring & 4 outer corners
 const OUTER_GOLEM_D_SPOTS = [
   { x: 1420, y: 2100 },
   { x: 4980, y: 2100 },
@@ -194,12 +194,20 @@ const QUEST_DEFS = {
   marsh_witch_1: { id: "marsh_witch_1", title: "Witch Hunter", targetType: "witch_E", targetCount: 2, coinReward: 110, xpReward: 420 },
 };
 
-function getTodayUTC(nowMs = Date.now()) { return new Date(nowMs).toISOString().slice(0, 10); }
-function ensureQuestDay(meta, now = Date.now()) {
-  const today = getTodayUTC(now);
-  if (meta.completedDayUTC !== today) { meta.completedDayUTC = today; meta.completedQuests = []; return true; }
+function getQuestSlot(nowMs = Date.now()) {
+  return String(Math.floor(nowMs / QUEST_REFRESH_MS));
+}
+
+function ensureQuestSlot(meta, now = Date.now()) {
+  const slot = getQuestSlot(now);
+  if (meta.completedDayUTC !== slot) {
+    meta.completedDayUTC = slot;
+    meta.completedQuests = [];
+    return true;
+  }
   return false;
 }
+
 function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
 function getXpToNext(level) { return Math.round(100 * Math.pow(Math.max(1, Math.min(999, Math.floor(Number(level) || 1))), 1.5)); }
 function getTotalXp(level, xp) { const s = Math.max(1, Math.floor(Number(level) || 1)); let t = 0; for (let l = 1; l < s; l += 1) t += getXpToNext(l); return t + Math.max(0, Math.floor(Number(xp) || 0)); }
@@ -224,15 +232,15 @@ function circleHitsObstacle(cx, cy, radius) {
   return false;
 }
 
-function sanitizeQuestState(rawQuest, rawCompleted, rawDay, now = Date.now()) {
-  const today = getTodayUTC(now), completed = [];
-  if (rawDay === today && Array.isArray(rawCompleted)) for (const qId of rawCompleted) if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
+function sanitizeQuestState(rawQuest, rawCompleted, rawSlot, now = Date.now()) {
+  const slot = getQuestSlot(now), completed = [];
+  if (rawSlot === slot && Array.isArray(rawCompleted)) for (const qId of rawCompleted) if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
   let active = null;
   if (rawQuest && typeof rawQuest.id === "string" && QUEST_DEFS[rawQuest.id]) {
     const def = QUEST_DEFS[rawQuest.id], progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
     if (!completed.includes(def.id)) active = { id: def.id, progress };
   }
-  return { activeQuest: active, completedQuests: completed, completedDayUTC: today };
+  return { activeQuest: active, completedQuests: completed, completedDayUTC: slot };
 }
 
 function sanitizePets(rawPets, px, py) {
@@ -325,7 +333,7 @@ export default {
       return (await verifyTurnstile(body.token, env.TURNSTILE_SECRET_KEY, request.headers.get("CF-Connecting-IP") || "")) ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
     if (url.pathname === "/status" || url.pathname === "/ws") return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName((url.searchParams.get("room") || "global").slice(0, 32))).fetch(request);
-    return new Response("rpgreborn world worker v9.4 ok", { status: 200 });
+    return new Response("rpgreborn world worker v9.5 ok", { status: 200 });
   },
 };
 
@@ -333,7 +341,7 @@ export class ArenaRoom {
   constructor(state, env) {
     this.state = state; this.env = env; this.sessions = new Map(); this.accountSockets = new Map();
     this.mobs = new Map(); this.coins = new Map(); this.items = new Map();
-    this.tickTimer = null; this.lastTickAt = Date.now(); this.lastQuestDayUTC = getTodayUTC(); this.seq = 1;
+    this.tickTimer = null; this.lastTickAt = Date.now(); this.lastQuestSlot = getQuestSlot(); this.seq = 1;
     this.initMobs();
   }
   nextId() { return this.seq++; }
@@ -362,7 +370,6 @@ export class ArenaRoom {
     };
     const band = bands[typeKey] || bands.slime_E;
 
-    // 220 attempts across full map (including outer edges & diagonals) with minimum spacing
     for (let t = 0; t < 220; t += 1) {
       const minSpacing = t < 130 ? 230 : 130;
       const x = 80 + Math.random() * (WORLD_W - 160);
@@ -384,7 +391,6 @@ export class ArenaRoom {
       return { x, y, side: Math.floor(Math.random() * 4) };
     }
 
-    // Fallback spread across the 4 outer diagonal corners
     const diags = [
       { x: Math.max(120, TOWN_CENTER.x - (band.min + 420)), y: Math.max(120, TOWN_CENTER.y - (band.min + 340)) },
       { x: Math.min(WORLD_W - 120, TOWN_CENTER.x + (band.min + 420)), y: Math.max(120, TOWN_CENTER.y - (band.min + 340)) },
@@ -406,7 +412,6 @@ export class ArenaRoom {
     OUTER_GOLEM_D_SPOTS.forEach((s, i) => add(`golem_D_outer_${i + 1}`, "golem_D", i % 4, s));
     MARSH_WITCH_SPOTS.forEach((s, i) => add(`witch_E_gate_${i + 1}`, "witch_E", i, s));
 
-    // Heavy outer-ring concentration + balanced inner/mid spawns (104 total mobs)
     const roster = [
       ...Array.from({ length: 8 }, (_, i) => ["slime_E", i + 1, i % 4]),
       ...Array.from({ length: 9 }, (_, i) => ["slime_D", i + 1, i % 4]),
@@ -442,17 +447,34 @@ export class ArenaRoom {
   grantXpToMeta(meta, xp) { const w = Math.max(0, Math.floor(Number(xp) || 0)); if (w <= 0) return; meta.xp = (meta.xp || 0) + w; while (meta.xp >= getXpToNext(meta.level)) { meta.xp -= getXpToNext(meta.level); meta.level += 1; } }
 
   resolvePlayerDeath(meta, sock, killerId, now) {
-    const px = meta.x + 16, py = meta.y + 24, wasWizard = meta.classId === "wizard", kept = [];
-    for (const e of meta.inventory) { const d = ITEM_DEFS[e.itemId]; if (!d) continue; if (d.type === "consumable") this.spawnDroppedItem(px, py, e, "", 0); else if (wasWizard && e.starter && d.classReq === "wizard") continue; else kept.push(e); }
+    const px = meta.x + 16, py = meta.y + 24, kept = [];
+    for (const e of meta.inventory) {
+      const d = ITEM_DEFS[e.itemId];
+      if (!d) continue;
+      if (d.type === "consumable") this.spawnDroppedItem(px, py, e, "", 0);
+      else kept.push(e);
+    }
     const prevCoins = ceilCoins(meta.coins), keptCoins = ceilCoins(prevCoins * 0.75), dropped = Math.max(0, prevCoins - keptCoins);
     if (dropped > 0) this.spawnCoin(px, py, dropped, "", 0);
     const prevLvl = Math.max(1, Math.floor(Number(meta.level) || 1)), keptProg = xpToLevelProgress(Math.floor(getTotalXp(prevLvl, meta.xp) * 0.25));
-    meta.wizardUnlocked = false; if (wasWizard) meta.classId = "basic_swordsman";
     meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
     meta.level = keptProg.level; meta.xp = keptProg.xp; meta.coins = keptCoins;
     const clean = sanitizeInventory(kept, meta.equipped, meta.hotbar, meta.classId);
     meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar; meta.maxHp = computePlayerMaxHp(meta); meta.damageLog.clear();
-    if (sock) { this.sendInvSync(sock, meta); try { sock.send(JSON.stringify({ type: "death_resolved", prevLevel: prevLvl, keptLevel: keptProg.level, keptXp: keptProg.xp, keptCoins, droppedCoins: dropped, resetToStarterPick: wasWizard })); } catch {} }
+    if (sock) {
+      this.sendInvSync(sock, meta);
+      try {
+        sock.send(JSON.stringify({
+          type: "death_resolved",
+          prevLevel: prevLvl,
+          keptLevel: keptProg.level,
+          keptXp: keptProg.xp,
+          keptCoins,
+          droppedCoins: dropped,
+          resetToStarterPick: false,
+        }));
+      } catch {}
+    }
   }
 
   checkPickups() {
@@ -485,7 +507,11 @@ export class ArenaRoom {
   tick() {
     if (this.mobs.size === 0) this.initMobs();
     const now = Date.now(), dt = Math.min(0.25, Math.max(0.02, (now - this.lastTickAt) / 1000)); this.lastTickAt = now;
-    const todayUTC = getTodayUTC(now); if (this.lastQuestDayUTC !== todayUTC) { this.lastQuestDayUTC = todayUTC; for (const [s, pm] of this.sessions.entries()) if (ensureQuestDay(pm, now)) this.sendQuestSync(s, pm); }
+    const currentSlot = getQuestSlot(now);
+    if (this.lastQuestSlot !== currentSlot) {
+      this.lastQuestSlot = currentSlot;
+      for (const [s, pm] of this.sessions.entries()) if (ensureQuestSlot(pm, now)) this.sendQuestSync(s, pm);
+    }
 
     for (const [sock, pm] of this.sessions.entries()) {
       if (pm.isDead) continue;
@@ -665,7 +691,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v9.4", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v9.5", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48), accountId = String(url.searchParams.get("accountId") || "").slice(0, 64), username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
@@ -678,15 +704,15 @@ export class ArenaRoom {
       clientId, accountId, username, joinedAt: nowInit, x: SPAWN_POS.x, y: SPAWN_POS.y, vx: 0, vy: 0, hp: 100, maxHp: 100,
       level: 1, xp: 0, coins: 0, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, pets: [],
       inventory: [], equipped: { weapon: null, armor: null }, hotbar: Array(HOTBAR_SLOTS).fill(null),
-      activeQuest: null, completedQuests: [], completedDayUTC: getTodayUTC(nowInit),
+      activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(nowInit),
       syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, combatUntil: 0, lastSafeHealAt: nowInit,
       lastAttackerId: "", lastAttackerName: "", lastAttackerAt: 0, damageLog: new Map(), facing: "right",
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
     };
-    this.sessions.set(server, meta); this.accountSockets.set(accountId, server); this.ensureTickLoop();
+    this.sessions.set(server, meta); this.accountSockets.set(accountId, meta); this.ensureTickLoop();
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.4", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.5", questSlot: getQuestSlot(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now(); if (now - meta.windowStart >= RATE_WINDOW_MS) { meta.windowStart = now; meta.msgCount = 0; meta.attackCount = 0; }
@@ -722,19 +748,21 @@ export class ArenaRoom {
       }
 
       if (msg.type === "accept_quest") {
-        if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) return; ensureQuestDay(meta, now);
-        const def = QUEST_DEFS[String(msg.questId || "")]; if (!def || meta.completedQuests.includes(def.id) || meta.activeQuest) return;
+        if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20)) return; ensureQuestSlot(meta, now);
+        const def = QUEST_DEFS[String(msg.questId || "")]; if (!def) return;
+        if (meta.completedQuests.includes(def.id)) { this.sendQuestSync(server, meta); server.send(JSON.stringify({ type: "quest_result", ok: false, message: "Already completed! Refreshes every 15 minutes." })); return; }
+        if (meta.activeQuest) return;
         meta.activeQuest = { id: def.id, progress: 0 }; this.sendQuestSync(server, meta);
         server.send(JSON.stringify({ type: "quest_result", ok: true, message: `Accepted: ${def.title}` })); return;
       }
       if (msg.type === "abandon_quest") { meta.activeQuest = null; this.sendQuestSync(server, meta); return; }
       if (msg.type === "claim_quest") {
-        if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20) || !meta.activeQuest) return; ensureQuestDay(meta, now);
+        if (meta.isDead || !isPointInSafeZone(meta.x + 16, meta.y + 20, 20) || !meta.activeQuest) return; ensureQuestSlot(meta, now);
         const def = QUEST_DEFS[meta.activeQuest.id]; if (!def || meta.activeQuest.progress < def.targetCount) return;
         meta.coins = ceilCoins(meta.coins + def.coinReward); this.grantXpToMeta(meta, def.xpReward);
-        meta.completedQuests.push(def.id); meta.completedDayUTC = getTodayUTC(now); meta.activeQuest = null;
+        meta.completedQuests.push(def.id); meta.completedDayUTC = getQuestSlot(now); meta.activeQuest = null;
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta);
-        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward}c & +${def.xpReward} XP` })); return;
+        server.send(JSON.stringify({ type: "quest_result", ok: true, claimed: true, coinReward: def.coinReward, xpReward: def.xpReward, message: `Completed! +${def.coinReward}c & +${def.xpReward} XP (Refreshes in 15m)` })); return;
       }
 
       if (msg.type === "change_class") {
@@ -829,7 +857,7 @@ export class ArenaRoom {
             }
           }
           this.spawnCoin(mob.x, mob.y, cfg.coinDrop); this.grantXpToMeta(meta, cfg.xpReward);
-          ensureQuestDay(meta, now);
+          ensureQuestSlot(meta, now);
           if (meta.activeQuest) { const qd = QUEST_DEFS[meta.activeQuest.id]; if (qd && qd.targetType === mob.typeKey && meta.activeQuest.progress < qd.targetCount) { meta.activeQuest.progress += 1; this.sendQuestSync(server, meta); } }
           try { server.send(JSON.stringify({ type: "mob_kill_reward", mobId: mob.id, xpGained: cfg.xpReward })); } catch {}
         }
