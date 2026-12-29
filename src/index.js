@@ -87,11 +87,23 @@ const RUIN_GOLEM_SPOTS = [
   { x: 3200, y: 3190 },
 ];
 
+// 8 guaranteed D-Tier Stone Golem guardians in the outer ring & 4 outer corners
+const OUTER_GOLEM_D_SPOTS = [
+  { x: 1420, y: 2100 },
+  { x: 4980, y: 2100 },
+  { x: 3200, y: 540 },
+  { x: 3200, y: 3660 },
+  { x: 960, y: 840 },
+  { x: 5440, y: 840 },
+  { x: 960, y: 3360 },
+  { x: 5440, y: 3360 },
+];
+
 const MARSH_WITCH_SPOTS = [
-  { x: 1220, y: 2100 },
-  { x: 5180, y: 2100 },
-  { x: 3200, y: 490 },
-  { x: 3200, y: 3710 },
+  { x: 1120, y: 2100 },
+  { x: 5280, y: 2100 },
+  { x: 3200, y: 360 },
+  { x: 3200, y: 3840 },
 ];
 
 const CLASSES = {
@@ -115,36 +127,30 @@ const BASE_TAME_CHANCE = {
 };
 
 const ITEM_DEFS = {
-  // Swordsman weapons
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
   stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 20, shop: "weapon_shop" },
   iron_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop" },
   obsidian_blade: { type: "weapon", classReq: "basic_swordsman", price: 75, shop: "weapon_shop" },
 
-  // Archer weapons
   wooden_bow: { type: "weapon", classReq: "archer" },
   reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop" },
   shredder_bow: { type: "weapon", classReq: "archer", price: 45, shop: "weapon_shop", pierceCount: 1 },
   viper_longbow: { type: "weapon", classReq: "archer", price: 75, shop: "weapon_shop", pierceCount: 2 },
 
-  // Wizard weapons
   oak_staff: { type: "weapon", classReq: "wizard", element: "arcane" },
   ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop" },
   tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop" },
   storm_staff: { type: "weapon", classReq: "wizard", element: "lightning", price: 75, shop: "weapon_shop" },
 
-  // Tamer weapons
   basic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.0 },
   beastmaster_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.18, price: 180, shop: "weapon_shop" },
   mythic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.35, price: 400, shop: "weapon_shop" },
   sovereign_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.50, price: 650, shop: "weapon_shop" },
 
-  // Starter Armors
   swordsman_leather: { type: "armor", classReq: "basic_swordsman", bonusHp: 0, speedMult: 1 },
   archer_leather: { type: "armor", classReq: "archer", bonusHp: 0, speedMult: 1 },
   apprentice_robe: { type: "armor", classReq: "wizard", bonusHp: 0, speedMult: 1 },
 
-  // Armoury Armors (3 upgrades per class)
   chainmail_vest: { type: "armor", classReq: "basic_swordsman", price: 35, shop: "armoury", bonusHp: 0, speedMult: 1 },
   knight_plate: { type: "armor", classReq: "basic_swordsman", price: 65, shop: "armoury", bonusHp: 20, speedMult: 1 },
   dragonscale_plate: { type: "armor", classReq: "basic_swordsman", price: 120, shop: "armoury", bonusHp: 40, speedMult: 1 },
@@ -169,13 +175,13 @@ const MOB_TYPES = {
   slime_E: { kind: "slime", tier: "E", label: "[E] Slime", maxHp: 25, damage: 3, xpReward: 10, coinDrop: 1, speed: 42, aggroRadius: 180, attackRange: 38, attackCooldownMs: 1400, radius: 13, minSafeZoneDist: 40 },
   slime_D: { kind: "slime", tier: "D", label: "[D] Slime", maxHp: 55, damage: 6, xpReward: 26, coinDrop: 3, speed: 52, aggroRadius: 215, attackRange: 40, attackCooldownMs: 1300, radius: 16, minSafeZoneDist: 180 },
   slime_C: { kind: "slime", tier: "C", label: "[C] Slime", maxHp: 95, damage: 10, xpReward: 65, coinDrop: 8, speed: 58, aggroRadius: 270, attackRange: 42, attackCooldownMs: 1200, radius: 18, minSafeZoneDist: 720 },
-  slime_B: { kind: "slime", tier: "B", label: "[B] Slime", maxHp: 175, damage: 16, xpReward: 160, coinDrop: 22, speed: 64, aggroRadius: 295, attackRange: 44, attackCooldownMs: 1100, radius: 22, minSafeZoneDist: 1220 },
+  slime_B: { kind: "slime", tier: "B", label: "[B] Slime", maxHp: 175, damage: 16, xpReward: 160, coinDrop: 22, speed: 64, aggroRadius: 295, attackRange: 44, attackCooldownMs: 1100, radius: 22, minSafeZoneDist: 1150 },
   spider_E: { kind: "spider", tier: "E", label: "[E] Spider", maxHp: 45, damage: 7, xpReward: 40, coinDrop: 6, speed: 68, aggroRadius: 265, attackRange: 42, attackCooldownMs: 1200, radius: 15, minSafeZoneDist: 420, canWeb: true, webHp: 10, webCooldownMs: 60000 },
   spider_D: { kind: "spider", tier: "D", label: "[D] Spider", maxHp: 85, damage: 11, xpReward: 80, coinDrop: 10, speed: 74, aggroRadius: 295, attackRange: 44, attackCooldownMs: 1100, radius: 17, minSafeZoneDist: 740, canWeb: true, webHp: 20, webCooldownMs: 55000 },
-  spider_C: { kind: "spider", tier: "C", label: "[C] Spider", maxHp: 150, damage: 17, xpReward: 175, coinDrop: 24, speed: 80, aggroRadius: 315, attackRange: 46, attackCooldownMs: 1000, radius: 19, minSafeZoneDist: 1260, canWeb: true, webHp: 28, webCooldownMs: 48000 },
+  spider_C: { kind: "spider", tier: "C", label: "[C] Spider", maxHp: 150, damage: 17, xpReward: 175, coinDrop: 24, speed: 80, aggroRadius: 315, attackRange: 46, attackCooldownMs: 1000, radius: 19, minSafeZoneDist: 1180, canWeb: true, webHp: 28, webCooldownMs: 48000 },
   golem_E: { kind: "golem", tier: "E", label: "[E] Stone Golem", maxHp: 140, damage: 14, xpReward: 110, coinDrop: 14, speed: 36, aggroRadius: 270, attackRange: 48, attackCooldownMs: 1750, radius: 21, minSafeZoneDist: 720 },
-  golem_D: { kind: "golem", tier: "D", label: "[D] Stone Golem", maxHp: 240, damage: 22, xpReward: 220, coinDrop: 30, speed: 40, aggroRadius: 300, attackRange: 52, attackCooldownMs: 1650, radius: 25, minSafeZoneDist: 1280 },
-  witch_E: { kind: "witch", tier: "E", label: "[E] Witch", maxHp: 130, damage: 13, xpReward: 185, coinDrop: 26, speed: 50, aggroRadius: 340, attackRange: 190, attackCooldownMs: 2400, radius: 16, minSafeZoneDist: 1240, isWitch: true },
+  golem_D: { kind: "golem", tier: "D", label: "[D] Stone Golem", maxHp: 240, damage: 22, xpReward: 220, coinDrop: 30, speed: 40, aggroRadius: 300, attackRange: 52, attackCooldownMs: 1650, radius: 25, minSafeZoneDist: 1150 },
+  witch_E: { kind: "witch", tier: "E", label: "[E] Witch", maxHp: 130, damage: 13, xpReward: 185, coinDrop: 26, speed: 50, aggroRadius: 340, attackRange: 190, attackCooldownMs: 2400, radius: 16, minSafeZoneDist: 1180, isWitch: true },
 };
 
 const QUEST_DEFS = {
@@ -319,7 +325,7 @@ export default {
       return (await verifyTurnstile(body.token, env.TURNSTILE_SECRET_KEY, request.headers.get("CF-Connecting-IP") || "")) ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: "Bot check failed" }, 403);
     }
     if (url.pathname === "/status" || url.pathname === "/ws") return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName((url.searchParams.get("room") || "global").slice(0, 32))).fetch(request);
-    return new Response("rpgreborn world worker v9.3 ok", { status: 200 });
+    return new Response("rpgreborn world worker v9.4 ok", { status: 200 });
   },
 };
 
@@ -343,24 +349,24 @@ export class ArenaRoom {
     }
 
     const bands = {
-      slime_E: { min: 90, max: 280 },
-      slime_D: { min: 220, max: 520 },
-      spider_E: { min: 440, max: 780 },
-      slime_C: { min: 740, max: 1240 },
-      spider_D: { min: 760, max: 1260 },
-      golem_E: { min: 760, max: 1260 },
-      slime_B: { min: 1220, max: 1950 },
-      spider_C: { min: 1260, max: 2050 },
-      golem_D: { min: 1280, max: 2100 },
-      witch_E: { min: 1240, max: 2050 },
+      slime_E: { min: 90, max: 300 },
+      slime_D: { min: 220, max: 560 },
+      spider_E: { min: 440, max: 820 },
+      slime_C: { min: 740, max: 1320 },
+      spider_D: { min: 760, max: 1360 },
+      golem_E: { min: 760, max: 1360 },
+      slime_B: { min: 1150, max: 2350 },
+      spider_C: { min: 1180, max: 2450 },
+      golem_D: { min: 1150, max: 2450 },
+      witch_E: { min: 1180, max: 2450 },
     };
     const band = bands[typeKey] || bands.slime_E;
 
-    // Try up to 180 random full-map spots (including all 4 diagonals) with spacing
-    for (let t = 0; t < 180; t += 1) {
-      const minSpacing = t < 110 ? 220 : 120;
-      const x = 90 + Math.random() * (WORLD_W - 180);
-      const y = 90 + Math.random() * (WORLD_H - 180);
+    // 220 attempts across full map (including outer edges & diagonals) with minimum spacing
+    for (let t = 0; t < 220; t += 1) {
+      const minSpacing = t < 130 ? 230 : 130;
+      const x = 80 + Math.random() * (WORLD_W - 160);
+      const y = 80 + Math.random() * (WORLD_H - 160);
       const dOut = distanceOutsideSafeZone(x, y);
 
       if (dOut < band.min || dOut > band.max) continue;
@@ -378,12 +384,12 @@ export class ArenaRoom {
       return { x, y, side: Math.floor(Math.random() * 4) };
     }
 
-    // Fallback spread across the 4 diagonals if a ring is crowded
+    // Fallback spread across the 4 outer diagonal corners
     const diags = [
-      { x: Math.max(120, TOWN_CENTER.x - (band.min + 300)), y: Math.max(120, TOWN_CENTER.y - (band.min + 260)) },
-      { x: Math.min(WORLD_W - 120, TOWN_CENTER.x + (band.min + 300)), y: Math.max(120, TOWN_CENTER.y - (band.min + 260)) },
-      { x: Math.max(120, TOWN_CENTER.x - (band.min + 300)), y: Math.min(WORLD_H - 120, TOWN_CENTER.y + (band.min + 260)) },
-      { x: Math.min(WORLD_W - 120, TOWN_CENTER.x + (band.min + 300)), y: Math.min(WORLD_H - 120, TOWN_CENTER.y + (band.min + 260)) },
+      { x: Math.max(120, TOWN_CENTER.x - (band.min + 420)), y: Math.max(120, TOWN_CENTER.y - (band.min + 340)) },
+      { x: Math.min(WORLD_W - 120, TOWN_CENTER.x + (band.min + 420)), y: Math.max(120, TOWN_CENTER.y - (band.min + 340)) },
+      { x: Math.max(120, TOWN_CENTER.x - (band.min + 420)), y: Math.min(WORLD_H - 120, TOWN_CENTER.y + (band.min + 340)) },
+      { x: Math.min(WORLD_W - 120, TOWN_CENTER.x + (band.min + 420)), y: Math.min(WORLD_H - 120, TOWN_CENTER.y + (band.min + 340)) },
     ];
     const pick = diags[Math.floor(Math.random() * diags.length)];
     return { x: pick.x, y: pick.y, side: Math.floor(Math.random() * 4) };
@@ -397,19 +403,21 @@ export class ArenaRoom {
     };
     GATE_SLIME_SPOTS.forEach((s, i) => add(`slime_E_gate_${i + 1}`, "slime_E", i, s));
     RUIN_GOLEM_SPOTS.forEach((s, i) => add(`golem_E_gate_${i + 1}`, "golem_E", i, s));
+    OUTER_GOLEM_D_SPOTS.forEach((s, i) => add(`golem_D_outer_${i + 1}`, "golem_D", i % 4, s));
     MARSH_WITCH_SPOTS.forEach((s, i) => add(`witch_E_gate_${i + 1}`, "witch_E", i, s));
-    // 82 total mobs (12 fixed road guardians + 70 spread evenly across map & diagonals)
+
+    // Heavy outer-ring concentration + balanced inner/mid spawns (104 total mobs)
     const roster = [
       ...Array.from({ length: 8 }, (_, i) => ["slime_E", i + 1, i % 4]),
       ...Array.from({ length: 9 }, (_, i) => ["slime_D", i + 1, i % 4]),
       ...Array.from({ length: 9 }, (_, i) => ["spider_E", i + 1, i % 4]),
-      ...Array.from({ length: 8 }, (_, i) => ["slime_C", i + 1, i % 4]),
-      ...Array.from({ length: 7 }, (_, i) => ["spider_D", i + 1, i % 4]),
-      ...Array.from({ length: 6 }, (_, i) => ["golem_E", i + 1, i % 4]),
-      ...Array.from({ length: 7 }, (_, i) => ["slime_B", i + 1, i % 4]),
-      ...Array.from({ length: 6 }, (_, i) => ["spider_C", i + 1, i % 4]),
-      ...Array.from({ length: 5 }, (_, i) => ["golem_D", i + 1, i % 4]),
-      ...Array.from({ length: 5 }, (_, i) => ["witch_E", i + 1, i % 4]),
+      ...Array.from({ length: 9 }, (_, i) => ["slime_C", i + 1, i % 4]),
+      ...Array.from({ length: 8 }, (_, i) => ["spider_D", i + 1, i % 4]),
+      ...Array.from({ length: 8 }, (_, i) => ["golem_E", i + 1, i % 4]),
+      ...Array.from({ length: 10 }, (_, i) => ["slime_B", i + 1, i % 4]),
+      ...Array.from({ length: 9 }, (_, i) => ["spider_C", i + 1, i % 4]),
+      ...Array.from({ length: 10 }, (_, i) => ["golem_D", i + 1, i % 4]),
+      ...Array.from({ length: 8 }, (_, i) => ["witch_E", i + 1, i % 4]),
     ];
     for (const [typeKey, idx, side] of roster) add(`${typeKey}_${idx}`, typeKey, side, this.pickWildernessSpot(typeKey, side, null));
   }
@@ -556,7 +564,6 @@ export class ArenaRoom {
         }
       }
 
-      // If a stronger mob was just sniped from outside normal aggro range, lock onto the attacker
       const isStronger = m.typeKey !== "slime_E" && m.typeKey !== "slime_D";
       if (!tMeta && isStronger && m.lastHitById && now < (m.alertUntil || 0)) {
         const attacker = this.findByClientId(m.lastHitById);
@@ -658,7 +665,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v9.3", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v9.4", worldSize: `${WORLD_W}x${WORLD_H}`, todayUTC: getTodayUTC(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const clientId = String(url.searchParams.get("clientId") || "").slice(0, 48), accountId = String(url.searchParams.get("accountId") || "").slice(0, 64), username = String(url.searchParams.get("username") || "").trim().slice(0, 20);
@@ -677,9 +684,9 @@ export class ArenaRoom {
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
     };
-    this.sessions.set(server, meta); this.accountSockets.set(accountId, meta); this.ensureTickLoop();
+    this.sessions.set(server, meta); this.accountSockets.set(accountId, server); this.ensureTickLoop();
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
-    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.3", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
+    server.send(JSON.stringify({ type: "snapshot", serverVersion: "v9.4", todayUTC: getTodayUTC(nowInit), mobCount: this.mobs.size, players: playersSnap, mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)), coins: [...this.coins.values()].map((c) => this.serializeCoin(c)), items: [...this.items.values()].map((d) => this.serializeItem(d)) }));
 
     server.addEventListener("message", (event) => {
       const now = Date.now(); if (now - meta.windowStart >= RATE_WINDOW_MS) { meta.windowStart = now; meta.msgCount = 0; meta.attackCount = 0; }
