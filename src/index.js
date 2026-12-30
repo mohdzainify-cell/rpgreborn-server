@@ -33,6 +33,11 @@ const WIZARD_UNLOCK_LEVEL = 5;
 const WIZARD_UNLOCK_COINS = 100;
 const TAMER_UNLOCK_LEVEL = 10;
 const TAMER_UNLOCK_COINS = 1000;
+const PALADIN_UNLOCK_LEVEL = 15;
+const PALADIN_UNLOCK_COINS = 1500;
+const PALADIN_SKILL_COOLDOWN_MS = 30000;
+const PALADIN_BUFF_DURATION_MS = 6000;
+const PALADIN_HEAL_PCT = 0.30;
 
 const MAX_PLAYERS_PER_SERVER = 40;
 const BALANCE_THRESHOLD = 25;
@@ -48,7 +53,6 @@ const HIGHER_MOB_TYPES = new Set([
   "witch_E",
 ]);
 
-// Expanded World (7600x5000) & Safe Town (1680x920)
 const WORLD_W = 7600;
 const WORLD_H = 5000;
 const WORLD_BOUNDS = { minX: 48, maxX: WORLD_W - 80, minY: 48, maxY: WORLD_H - 88 };
@@ -147,66 +151,90 @@ const CLASSES = {
   archer: { starterWeapon: "wooden_bow", starterArmor: "archer_leather" },
   wizard: { starterWeapon: "oak_staff", starterArmor: "apprentice_robe" },
   tamer: { starterWeapon: "basic_tamer_staff", starterArmor: "beast_hide" },
+  paladin: { starterWeapon: "initiate_mace", starterArmor: "paladin_mail" },
 };
 
+// Rebalanced tame chances: [E] Slime starts at 50%; higher monsters are realistically obtainable (12%-34% base, always < 50%)
 const BASE_TAME_CHANCE = {
   slime_E: 0.50,
-  slime_D: 0.18,
-  slime_C: 0.06,
-  slime_B: 0.02,
-  spider_E: 0.12,
-  spider_D: 0.04,
-  spider_C: 0.015,
-  golem_E: 0.08,
-  golem_D: 0.025,
-  witch_E: 0.10,
+  slime_D: 0.34,
+  spider_E: 0.30,
+  slime_C: 0.24,
+  spider_D: 0.22,
+  golem_E: 0.20,
+  witch_E: 0.18,
+  slime_B: 0.15,
+  spider_C: 0.14,
+  golem_D: 0.12,
 };
 
 const ITEM_DEFS = {
+  // Basic Swordsman (LVL 1 starter, then LVL 2, 3, 4)
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
   stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 20, shop: "weapon_shop", unlockLevel: 2 },
   iron_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop", unlockLevel: 3 },
   obsidian_blade: { type: "weapon", classReq: "basic_swordsman", price: 75, shop: "weapon_shop", unlockLevel: 4 },
 
+  // Archer (LVL 2 starter, then LVL 3, 4, 5)
   wooden_bow: { type: "weapon", classReq: "archer" },
   reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop", unlockLevel: 3 },
   shredder_bow: { type: "weapon", classReq: "archer", price: 45, shop: "weapon_shop", pierceCount: 1, unlockLevel: 4 },
   viper_longbow: { type: "weapon", classReq: "archer", price: 75, shop: "weapon_shop", pierceCount: 2, unlockLevel: 5 },
 
+  // Wizard (LVL 5 starter, then LVL 6, 7, 8)
   oak_staff: { type: "weapon", classReq: "wizard", element: "arcane" },
   ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop", unlockLevel: 6 },
   tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop", unlockLevel: 7 },
   storm_staff: { type: "weapon", classReq: "wizard", element: "lightning", price: 75, shop: "weapon_shop", unlockLevel: 8 },
 
+  // Tamer (LVL 10 starter, then LVL 11, 12, 13)
   basic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.0 },
   beastmaster_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.18, price: 180, shop: "weapon_shop", unlockLevel: 11 },
   mythic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.35, price: 400, shop: "weapon_shop", unlockLevel: 12 },
   sovereign_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.50, price: 650, shop: "weapon_shop", unlockLevel: 13 },
 
+  // Paladin — Holy Magic + Melee (LVL 15 starter, then LVL 16, 17, 18)
+  initiate_mace: { type: "weapon", classReq: "paladin", element: "holy" },
+  consecrated_blade: { type: "weapon", classReq: "paladin", element: "holy", price: 220, shop: "weapon_shop", unlockLevel: 16 },
+  radiant_hammer: { type: "weapon", classReq: "paladin", element: "holy", price: 460, shop: "weapon_shop", unlockLevel: 17 },
+  seraphim_greatsword: { type: "weapon", classReq: "paladin", element: "holy", price: 750, shop: "weapon_shop", unlockLevel: 18 },
+
+  // Starter Armors (Free)
   swordsman_leather: { type: "armor", classReq: "basic_swordsman", bonusHp: 0, speedMult: 1 },
   archer_leather: { type: "armor", classReq: "archer", bonusHp: 0, speedMult: 1 },
   apprentice_robe: { type: "armor", classReq: "wizard", bonusHp: 0, speedMult: 1 },
   beast_hide: { type: "armor", classReq: "tamer", bonusHp: 10, speedMult: 1 },
+  paladin_mail: { type: "armor", classReq: "paladin", bonusHp: 30, speedMult: 1 },
 
+  // Swordsman Armors (LVL 2, 3, 4)
   chainmail_vest: { type: "armor", classReq: "basic_swordsman", price: 35, shop: "armoury", unlockLevel: 2, bonusHp: 0, speedMult: 1 },
   knight_plate: { type: "armor", classReq: "basic_swordsman", price: 65, shop: "armoury", unlockLevel: 3, bonusHp: 20, speedMult: 1 },
   dragonscale_plate: { type: "armor", classReq: "basic_swordsman", price: 120, shop: "armoury", unlockLevel: 4, bonusHp: 40, speedMult: 1 },
 
+  // Archer Armors (LVL 3, 4, 5)
   scout_tunic: { type: "armor", classReq: "archer", price: 35, shop: "armoury", unlockLevel: 3, bonusHp: 0, speedMult: 1.12 },
   windstrider_cloak: { type: "armor", classReq: "archer", price: 65, shop: "armoury", unlockLevel: 4, bonusHp: 0, speedMult: 1.22 },
   shadowleaf_mantle: { type: "armor", classReq: "archer", price: 120, shop: "armoury", unlockLevel: 5, bonusHp: 0, speedMult: 1.28 },
 
+  // Wizard Armors (LVL 6, 7, 8)
   scholar_mantle: { type: "armor", classReq: "wizard", price: 35, shop: "armoury", unlockLevel: 6, bonusHp: 10, speedMult: 1 },
   archmage_vestment: { type: "armor", classReq: "wizard", price: 65, shop: "armoury", unlockLevel: 7, bonusHp: 25, speedMult: 1 },
   celestial_robe: { type: "armor", classReq: "wizard", price: 120, shop: "armoury", unlockLevel: 8, bonusHp: 40, speedMult: 1 },
 
+  // Tamer Armors (LVL 11, 12, 13)
   stalker_hide: { type: "armor", classReq: "tamer", price: 55, shop: "armoury", unlockLevel: 11, bonusHp: 20, speedMult: 1.05 },
   alpha_harness: { type: "armor", classReq: "tamer", price: 95, shop: "armoury", unlockLevel: 12, bonusHp: 30, speedMult: 1.1 },
   overlord_regalia: { type: "armor", classReq: "tamer", price: 180, shop: "armoury", unlockLevel: 13, bonusHp: 45, speedMult: 1.15 },
 
+  // Paladin Armors (LVL 16, 17, 18)
+  templar_cuirass: { type: "armor", classReq: "paladin", price: 80, shop: "armoury", unlockLevel: 16, bonusHp: 45, speedMult: 1 },
+  crusader_aegis: { type: "armor", classReq: "paladin", price: 140, shop: "armoury", unlockLevel: 17, bonusHp: 60, speedMult: 1 },
+  seraph_plate: { type: "armor", classReq: "paladin", price: 240, shop: "armoury", unlockLevel: 18, bonusHp: 80, speedMult: 1 },
+
+  // Potions (Gentle level progression: Health LVL 1, Speed LVL 3, Invisibility LVL 5)
   health_potion: { type: "consumable", effect: "heal", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, healAmount: POTION_HEAL_AMOUNT },
-  speed_potion: { type: "consumable", effect: "speed", classReq: null, price: 50, shop: "potion_shop", maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationMs: SPEED_POTION_DURATION_MS },
-  invisibility_potion: { type: "consumable", effect: "invisibility", classReq: null, price: 100, shop: "potion_shop", maxStack: POTION_MAX_STACK, durationMs: INVIS_POTION_DURATION_MS },
+  speed_potion: { type: "consumable", effect: "speed", classReq: null, price: 50, shop: "potion_shop", unlockLevel: 3, maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationMs: SPEED_POTION_DURATION_MS },
+  invisibility_potion: { type: "consumable", effect: "invisibility", classReq: null, price: 100, shop: "potion_shop", unlockLevel: 5, maxStack: POTION_MAX_STACK, durationMs: INVIS_POTION_DURATION_MS },
 };
 
 const MOB_TYPES = {
@@ -299,7 +327,13 @@ function hasActivePets(meta) {
 }
 
 function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
-function getXpToNext(level) { return Math.round(100 * Math.pow(Math.max(1, Math.min(999, Math.floor(Number(level) || 1))), 1.5)); }
+
+// Softer post-level-10 XP curve: levels 1-10 stay identical, levels 11+ scale linearly (+350/lvl)
+function getXpToNext(level) {
+  const lvl = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
+  if (lvl <= 10) return Math.round(100 * Math.pow(lvl, 1.5));
+  return 3162 + (lvl - 10) * 350;
+}
 function getTotalXp(level, xp) { const s = Math.max(1, Math.floor(Number(level) || 1)); let t = 0; for (let l = 1; l < s; l += 1) t += getXpToNext(l); return t + Math.max(0, Math.floor(Number(xp) || 0)); }
 function xpToLevelProgress(totalXp) { let rem = Math.max(0, Math.floor(Number(totalXp) || 0)), level = 1; while (level < 999) { const req = getXpToNext(level); if (rem < req) break; rem -= req; level += 1; } return { level, xp: rem }; }
 
@@ -308,10 +342,10 @@ function syncUnlockedWeapons(meta) {
   const nextSet = new Set();
   for (const id of prevSet) {
     const d = ITEM_DEFS[id];
-    if (d && (d.type === "weapon" || d.type === "armor")) nextSet.add(id);
+    if (d && (d.type === "weapon" || d.type === "armor" || d.type === "consumable")) nextSet.add(id);
   }
   for (const [id, def] of Object.entries(ITEM_DEFS)) {
-    if ((def.type === "weapon" || def.type === "armor") && def.unlockLevel && meta.level >= def.unlockLevel) {
+    if (def.unlockLevel && meta.level >= def.unlockLevel) {
       nextSet.add(id);
     }
   }
@@ -323,10 +357,9 @@ function syncUnlockedWeapons(meta) {
   return newlyUnlocked;
 }
 
-function isWeaponUnlockedForMeta(meta, itemId) {
+function isItemUnlockedForMeta(meta, itemId) {
   const def = ITEM_DEFS[itemId];
   if (!def || !def.unlockLevel) return true;
-  if (def.type !== "weapon" && def.type !== "armor") return true;
   return meta.level >= def.unlockLevel || (Array.isArray(meta.unlockedWeapons) && meta.unlockedWeapons.includes(itemId));
 }
 
@@ -430,18 +463,22 @@ function getEquippedItemId(meta, slot) { const uid = meta.equipped?.[slot]; if (
 function computePlayerMaxHp(meta) { const aId = getEquippedItemId(meta, "armor"); return 100 + (aId ? Number(ITEM_DEFS[aId]?.bonusHp) || 0 : 0); }
 function ensureClassStarterPresent(meta, seqFn) {
   const cls = CLASSES[meta.classId] || CLASSES.basic_swordsman; let hW = false, hA = false;
-  for (const it of meta.inventory) { const d = ITEM_DEFS[it.itemId]; if (!d || d.classReq !== meta.classId) continue; if (d.type === "weapon") { hW = true; if (!meta.equipped.weapon && isWeaponUnlockedForMeta(meta, it.itemId)) meta.equipped.weapon = it.uid; } if (d.type === "armor") { hA = true; if (!meta.equipped.armor && isWeaponUnlockedForMeta(meta, it.itemId)) meta.equipped.armor = it.uid; } }
+  for (const it of meta.inventory) { const d = ITEM_DEFS[it.itemId]; if (!d || d.classReq !== meta.classId) continue; if (d.type === "weapon") { hW = true; if (!meta.equipped.weapon && isItemUnlockedForMeta(meta, it.itemId)) meta.equipped.weapon = it.uid; } if (d.type === "armor") { hA = true; if (!meta.equipped.armor && isItemUnlockedForMeta(meta, it.itemId)) meta.equipped.armor = it.uid; } }
   if (!hW && meta.inventory.length < MAX_BAG_ITEMS) { const u = `itm_${Date.now().toString(36)}_${seqFn()}`; meta.inventory.push({ uid: u, itemId: cls.starterWeapon, starter: true, qty: 1 }); meta.equipped.weapon = u; }
   if (!hA && meta.inventory.length < MAX_BAG_ITEMS) { const u = `itm_${Date.now().toString(36)}_${seqFn()}`; meta.inventory.push({ uid: u, itemId: cls.starterArmor, starter: true, qty: 1 }); meta.equipped.armor = u; }
 }
 
+// Higher monsters remain obtainable (12%-34% base + staff bonus), strictly below 50% (max 48%)
 function getTameChance(weaponId, mobTypeKey) {
   const base = BASE_TAME_CHANCE[mobTypeKey] ?? 0;
   if (base <= 0) return 0;
   const def = ITEM_DEFS[weaponId];
   const bonus = def?.tameBonus || 0;
-  const scale = mobTypeKey.endsWith("_E") ? 1.0 : mobTypeKey.endsWith("_D") ? 0.55 : mobTypeKey.endsWith("_C") ? 0.30 : 0.16;
-  return Math.min(0.95, base + bonus * scale);
+  if (mobTypeKey === "slime_E") {
+    return Math.min(0.95, base + bonus);
+  }
+  const scale = mobTypeKey.endsWith("_E") ? 0.34 : mobTypeKey.endsWith("_D") ? 0.30 : mobTypeKey.endsWith("_C") ? 0.26 : 0.22;
+  return Math.min(0.48, base + bonus * scale);
 }
 
 function jsonResponse(data, status = 200) {
@@ -528,7 +565,7 @@ export default {
       const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
       return jsonResponse({
         ok: true,
-        version: "v11.1",
+        version: "v11.2",
         maxPlayersPerServer: MAX_PLAYERS_PER_SERVER,
         balanceThreshold: BALANCE_THRESHOLD,
         servers: statuses,
@@ -549,7 +586,7 @@ export default {
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(picked.roomId)).fetch(newReq);
     }
 
-    return new Response("rpgreborn world worker v11.1 ok", { status: 200 });
+    return new Response("rpgreborn world worker v11.2 ok", { status: 200 });
   },
 };
 
@@ -573,7 +610,6 @@ export class ArenaRoom {
   }
   nextId() { return this.seq++; }
 
-  // --- Duel Helpers ---
   isActiveDuelist(clientId) {
     return Boolean(this.duel && this.duel.state === "active" && (this.duel.p1Id === clientId || this.duel.p2Id === clientId));
   }
@@ -703,6 +739,8 @@ export class ArenaRoom {
       m.hp = m.maxHp;
       m.poisonUntil = 0;
       m.invisibleUntil = 0;
+      m.divineBuffUntil = 0;
+      m.paladinSkillReadyAt = 0;
       m.webHp = 0;
       m.combatUntil = 0;
       m.petTarget = null;
@@ -773,6 +811,8 @@ export class ArenaRoom {
       m.vy = 0;
       m.poisonUntil = 0;
       m.invisibleUntil = 0;
+      m.divineBuffUntil = 0;
+      m.paladinSkillReadyAt = 0;
       m.webHp = 0;
       m.combatUntil = 0;
       m.petTarget = null;
@@ -930,6 +970,7 @@ export class ArenaRoom {
         archerUnlocked: Boolean(meta.archerUnlocked),
         wizardUnlocked: Boolean(meta.wizardUnlocked),
         tamerUnlocked: Boolean(meta.tamerUnlocked),
+        paladinUnlocked: Boolean(meta.paladinUnlocked),
         unlockedWeapons: meta.unlockedWeapons || [],
         level: meta.level,
         xp: meta.xp,
@@ -975,9 +1016,9 @@ export class ArenaRoom {
     }
     const newlyUnlocked = syncUnlockedWeapons(meta);
     if (sock && newlyUnlocked.length > 0) {
-      const classMatch = newlyUnlocked.filter((id) => ITEM_DEFS[id]?.classReq === meta.classId);
-      if (classMatch.length > 0) {
-        try { sock.send(JSON.stringify({ type: "weapon_unlocked", itemIds: classMatch })); } catch {}
+      const relevant = newlyUnlocked.filter((id) => !ITEM_DEFS[id]?.classReq || ITEM_DEFS[id]?.classReq === meta.classId);
+      if (relevant.length > 0) {
+        try { sock.send(JSON.stringify({ type: "weapon_unlocked", itemIds: relevant })); } catch {}
       }
     }
   }
@@ -999,7 +1040,7 @@ export class ArenaRoom {
     if (dropped > 0) this.spawnCoin(px, py, dropped, "", 0);
     const prevLvl = Math.max(1, Math.floor(Number(meta.level) || 1));
     const keptProg = xpToLevelProgress(Math.floor(getTotalXp(prevLvl, meta.xp) * 0.75));
-    meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.invisibleUntil = 0; meta.poisonUntil = 0; meta.afkMs = 0; meta.petTarget = null; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
+    meta.isDead = true; meta.combatUntil = 0; meta.webHp = 0; meta.speedBoostUntil = 0; meta.invisibleUntil = 0; meta.divineBuffUntil = 0; meta.poisonUntil = 0; meta.afkMs = 0; meta.petTarget = null; meta.hp = 0; meta.vx = 0; meta.vy = 0; meta.block = false;
     meta.level = keptProg.level; meta.xp = keptProg.xp; meta.coins = keptCoins;
     const clean = sanitizeInventory(kept, meta.equipped, meta.hotbar, meta.classId);
     meta.inventory = clean.inventory; meta.equipped = clean.equipped; meta.hotbar = clean.hotbar; meta.maxHp = computePlayerMaxHp(meta); meta.damageLog.clear();
@@ -1185,9 +1226,12 @@ export class ArenaRoom {
       const inDuel = this.isActiveDuelist(pm.clientId);
       const inSafe = !inDuel && isPointInSafeZone(ownerX, ownerY, 0);
 
-      // Broadcast visibility state cleanly when invisibility expires
       if (pm.invisibleUntil > 0 && now >= pm.invisibleUntil) {
         pm.invisibleUntil = 0;
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) }, sock);
+      }
+      if (pm.divineBuffUntil > 0 && now >= pm.divineBuffUntil) {
+        pm.divineBuffUntil = 0;
         this.broadcast({ type: "state", ...this.buildPlayerPayload(pm, now) }, sock);
       }
 
@@ -1209,7 +1253,6 @@ export class ArenaRoom {
         pm.afkMs = 0;
       }
 
-      // --- Tamer Pet AI: ONLY active when Tamer class is equipped (stored safely when off-class) ---
       if (hasActivePets(pm)) {
         if (inSafe) pm.petTarget = null;
 
@@ -1388,7 +1431,6 @@ export class ArenaRoom {
 
         const dPlayer = Math.hypot(pm.x + 16 - m.x, pm.y + 20 - m.y);
         const isInvis = now < (pm.invisibleUntil || 0);
-        // Invisibility range cutoff: 75% cutoff for lower mobs (25% sight), 50% cutoff for higher mobs (50% sight)
         const effAggro = isInvis ? cfg.aggroRadius * (isHigherMob ? 0.50 : 0.25) : cfg.aggroRadius;
 
         if (dPlayer <= Math.min(best, effAggro)) {
@@ -1418,7 +1460,6 @@ export class ArenaRoom {
           }
         }
 
-        // Only target pets if the player is actively on the Tamer class
         if (hasActivePets(pm)) {
           for (let i = 0; i < pm.pets.length; i += 1) {
             if (isPointInSafeZone(pm.pets[i].x, pm.pets[i].y, 0)) continue;
@@ -1560,6 +1601,7 @@ export class ArenaRoom {
       hp: meta.hp, maxHp: meta.maxHp, level: meta.level, dead: meta.isDead, webHp: meta.webHp || 0,
       speedBoosted: now < (meta.speedBoostUntil || 0),
       invisible: now < (meta.invisibleUntil || 0),
+      divineBuffed: now < (meta.divineBuffUntil || 0),
       poisoned: now < (meta.poisonUntil || 0),
       inDuel: this.isActiveDuelist(meta.clientId),
       facing: meta.facing, classId: meta.classId,
@@ -1577,7 +1619,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v11.1", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v11.2", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const roomId = String(url.searchParams.get("room") || "server-1").slice(0, 32);
@@ -1600,11 +1642,11 @@ export class ArenaRoom {
     const nowInit = Date.now();
     const meta = {
       clientId, accountId, username, joinedAt: nowInit, x: SPAWN_POS.x, y: SPAWN_POS.y, vx: 0, vy: 0, hp: 100, maxHp: 100,
-      level: 1, xp: 0, coins: 0, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, unlockedWeapons: [],
+      level: 1, xp: 0, coins: 0, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false, unlockedWeapons: [],
       pets: [], petTarget: null, petTargetAt: 0, duelCooldownUntil: 0,
       inventory: [], equipped: { weapon: null, armor: null }, hotbar: Array(HOTBAR_SLOTS).fill(null),
       activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(nowInit),
-      syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, invisibleUntil: 0, poisonUntil: 0, afkMs: 0, combatUntil: 0, lastSafeHealAt: nowInit,
+      syncedOnce: false, isDead: false, webHp: 0, speedBoostUntil: 0, invisibleUntil: 0, divineBuffUntil: 0, paladinSkillReadyAt: 0, poisonUntil: 0, afkMs: 0, combatUntil: 0, lastSafeHealAt: nowInit,
       lastAttackerId: "", lastAttackerName: "", lastAttackerAt: 0, damageLog: new Map(), facing: "right",
       classId: "basic_swordsman", walkPhase: 0, aimAngle: 0, useAimAngle: false, swingTimer: 0, block: false,
       lastMoveAt: nowInit, windowStart: nowInit, msgCount: 0, attackCount: 0, seenHits: new Set(),
@@ -1613,7 +1655,7 @@ export class ArenaRoom {
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
     server.send(JSON.stringify({
       type: "snapshot",
-      serverVersion: "v11.1",
+      serverVersion: "v11.2",
       roomId,
       serverName: roomId.replace("server-", "Server "),
       questSlot: getQuestSlot(nowInit),
@@ -1634,8 +1676,9 @@ export class ArenaRoom {
       if (msg.type === "ping") { server.send(JSON.stringify({ type: "pong", t: Number(msg.t) || now })); return; }
       if (msg.type === "sync_profile") {
         if (meta.isDead || meta.syncedOnce) return; meta.syncedOnce = true;
-        meta.archerUnlocked = Boolean(msg.archerUnlocked); meta.wizardUnlocked = Boolean(msg.wizardUnlocked); meta.tamerUnlocked = Boolean(msg.tamerUnlocked);
+        meta.archerUnlocked = Boolean(msg.archerUnlocked); meta.wizardUnlocked = Boolean(msg.wizardUnlocked); meta.tamerUnlocked = Boolean(msg.tamerUnlocked); meta.paladinUnlocked = Boolean(msg.paladinUnlocked);
         let req = CLASSES[msg.classId] ? msg.classId : "basic_swordsman";
+        if (req === "paladin" && !meta.paladinUnlocked) req = "basic_swordsman";
         if (req === "tamer" && !meta.tamerUnlocked) req = "basic_swordsman";
         if (req === "wizard" && !meta.wizardUnlocked) req = "basic_swordsman";
         if (req === "archer" && !meta.archerUnlocked) req = "basic_swordsman";
@@ -1648,6 +1691,31 @@ export class ArenaRoom {
         meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp;
         const q = sanitizeQuestState(msg.activeQuest, msg.completedQuests, msg.completedDayUTC, now); meta.activeQuest = q.activeQuest; meta.completedQuests = q.completedQuests; meta.completedDayUTC = q.completedDayUTC;
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta, now); return;
+      }
+
+      // --- Paladin Divine Aegis Skill (30s CD: Heal 30% Max HP + Cleanse Poison + 6s +25% Defense Buff) ---
+      if (msg.type === "paladin_skill") {
+        if (meta.isDead || meta.classId !== "paladin") return;
+        if (now < (meta.paladinSkillReadyAt || 0)) return;
+        meta.paladinSkillReadyAt = now + PALADIN_SKILL_COOLDOWN_MS;
+        meta.divineBuffUntil = now + PALADIN_BUFF_DURATION_MS;
+        meta.poisonUntil = 0;
+        const healAmt = Math.round(meta.maxHp * PALADIN_HEAL_PCT * 10) / 10;
+        const prevHp = meta.hp;
+        meta.hp = Math.min(meta.maxHp, Math.round((meta.hp + healAmt) * 10) / 10);
+        const actualHeal = Math.round((meta.hp - prevHp) * 10) / 10;
+        try {
+          server.send(JSON.stringify({
+            type: "paladin_skill_used",
+            healAmount: actualHeal,
+            hp: meta.hp,
+            buffUntil: meta.divineBuffUntil,
+            cooldownUntil: meta.paladinSkillReadyAt,
+            durationSec: Math.round(PALADIN_BUFF_DURATION_MS / 1000),
+          }));
+        } catch {}
+        this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
+        return;
       }
 
       // --- Duel Lobby, Betting & Combat Messages ---
@@ -1765,14 +1833,17 @@ export class ArenaRoom {
         if (nextCls === "archer" && !meta.archerUnlocked) { if (meta.level < ARCHER_UNLOCK_LEVEL || meta.coins < ARCHER_UNLOCK_COINS) { server.send(JSON.stringify({ type: "class_error", message: `Archer needs LVL ${ARCHER_UNLOCK_LEVEL} & ${ARCHER_UNLOCK_COINS}c.` })); return; } meta.coins -= ARCHER_UNLOCK_COINS; meta.archerUnlocked = true; }
         if (nextCls === "wizard" && !meta.wizardUnlocked) { if (meta.level < WIZARD_UNLOCK_LEVEL || meta.coins < WIZARD_UNLOCK_COINS) { server.send(JSON.stringify({ type: "class_error", message: `Wizard needs LVL ${WIZARD_UNLOCK_LEVEL} & ${WIZARD_UNLOCK_COINS}c.` })); return; } meta.coins -= WIZARD_UNLOCK_COINS; meta.wizardUnlocked = true; }
         if (nextCls === "tamer" && !meta.tamerUnlocked) { if (meta.level < TAMER_UNLOCK_LEVEL || meta.coins < TAMER_UNLOCK_COINS) { server.send(JSON.stringify({ type: "class_error", message: `Tamer needs LVL ${TAMER_UNLOCK_LEVEL} & ${TAMER_UNLOCK_COINS}c.` })); return; } meta.coins -= TAMER_UNLOCK_COINS; meta.tamerUnlocked = true; }
+        if (nextCls === "paladin" && !meta.paladinUnlocked) { if (meta.level < PALADIN_UNLOCK_LEVEL || meta.coins < PALADIN_UNLOCK_COINS) { server.send(JSON.stringify({ type: "class_error", message: `Paladin needs LVL ${PALADIN_UNLOCK_LEVEL} & ${PALADIN_UNLOCK_COINS}c.` })); return; } meta.coins -= PALADIN_UNLOCK_COINS; meta.paladinUnlocked = true; }
         const prev = meta.classId; meta.classId = nextCls;
         meta.petTarget = null;
+        if (prev === "paladin" && nextCls !== "paladin") {
+          meta.divineBuffUntil = 0;
+        }
         if (nextCls !== prev) {
           meta.inventory = stripOldStarterGear(meta.inventory, prev);
           const fresh = makeStarter(nextCls, () => this.nextId());
           for (const st of fresh.inventory) if (meta.inventory.length < MAX_BAG_ITEMS) meta.inventory.push(st);
           meta.equipped = { weapon: fresh.equipped.weapon, armor: fresh.equipped.armor }; cleanupHotbar(meta);
-          // Re-summon stored pets neatly next to the Tamer when switching back to Tamer
           if (nextCls === "tamer" && Array.isArray(meta.pets) && meta.pets.length > 0) {
             for (let i = 0; i < meta.pets.length; i += 1) {
               const ang = (i / meta.pets.length) * Math.PI * 2;
@@ -1802,7 +1873,7 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "store_result", ok: false, message: "This item belongs to a different class." }));
           return;
         }
-        if ((def.type === "weapon" || def.type === "armor") && !isWeaponUnlockedForMeta(meta, id)) {
+        if (def.unlockLevel && !isItemUnlockedForMeta(meta, id)) {
           server.send(JSON.stringify({ type: "store_result", ok: false, message: `Locked! Reach LVL ${def.unlockLevel} (You are LVL ${meta.level}) to unlock permanently.` }));
           return;
         }
@@ -1819,10 +1890,10 @@ export class ArenaRoom {
           server.send(JSON.stringify({ type: "store_result", ok: false, message: added.reason || "Inventory is full." }));
           return;
         }
-        if ((def.type === "weapon" || def.type === "armor") && !meta.unlockedWeapons.includes(id)) meta.unlockedWeapons.push(id);
+        if (def.unlockLevel && !meta.unlockedWeapons.includes(id)) meta.unlockedWeapons.push(id);
         meta.coins = ceilCoins(meta.coins - def.price); if (def.type === "weapon" || def.type === "armor") meta.equipped[def.type] = added.uid;
         meta.maxHp = computePlayerMaxHp(meta); if (def.type === "armor" && def.bonusHp > 0) meta.hp = Math.min(meta.maxHp, meta.hp + def.bonusHp);
-        this.sendInvSync(server, meta); server.send(JSON.stringify({ type: "store_result", ok: true, itemId: id, message: "Purchased & equipped!" })); return;
+        this.sendInvSync(server, meta); server.send(JSON.stringify({ type: "store_result", ok: true, itemId: id, message: "Purchased!" })); return;
       }
 
       if (msg.type === "use_item") {
@@ -1851,7 +1922,7 @@ export class ArenaRoom {
           }
           if (meta.hp >= meta.maxHp) return; meta.hp = Math.min(meta.maxHp, meta.hp + (d.healAmount || 25)); e.qty -= 1; if (e.qty <= 0) { meta.inventory.splice(idx, 1); cleanupHotbar(meta); } this.sendInvSync(server, meta); server.send(JSON.stringify({ type: "potion_used", amount: d.healAmount || 25, hp: meta.hp }));
         } else if (d.classReq === meta.classId) {
-          if ((d.type === "weapon" || d.type === "armor") && !isWeaponUnlockedForMeta(meta, e.itemId)) {
+          if (d.unlockLevel && !isItemUnlockedForMeta(meta, e.itemId)) {
             server.send(JSON.stringify({ type: "inv_error", message: `Locked! Reach LVL ${d.unlockLevel} to unlock this item.` }));
             return;
           }
@@ -1864,7 +1935,7 @@ export class ArenaRoom {
       if (msg.type === "equip_item") {
         const it = meta.inventory.find((x) => x.uid === String(msg.uid || "")), d = it ? ITEM_DEFS[it.itemId] : null;
         if (it && d && d.classReq === meta.classId) {
-          if ((d.type === "weapon" || d.type === "armor") && !isWeaponUnlockedForMeta(meta, it.itemId)) {
+          if (d.unlockLevel && !isItemUnlockedForMeta(meta, it.itemId)) {
             server.send(JSON.stringify({ type: "inv_error", message: `Locked! Reach LVL ${d.unlockLevel} to unlock this item.` }));
             return;
           }
@@ -1876,7 +1947,7 @@ export class ArenaRoom {
       if (msg.type === "drop_item") { if (this.isInDuelAnyStage(meta.clientId)) return; const idx = meta.inventory.findIndex((x) => x.uid === String(msg.uid || "")); if (idx !== -1) { const [rem] = meta.inventory.splice(idx, 1); if (meta.equipped.weapon === rem.uid) meta.equipped.weapon = null; if (meta.equipped.armor === rem.uid) meta.equipped.armor = null; cleanupHotbar(meta); this.spawnDroppedItem(meta.x + 16, meta.y + 24, rem, meta.clientId, SELF_DROP_IGNORE_MS); this.sendInvSync(server, meta); } return; }
       if (msg.type === "drop_coin") { if (this.isInDuelAnyStage(meta.clientId)) return; const amt = Math.max(1, Math.min(meta.coins, ceilCoins(msg.amount))); meta.coins -= amt; this.spawnCoin(meta.x + 16, meta.y + 24, amt, meta.clientId, SELF_DROP_IGNORE_MS); this.sendInvSync(server, meta); return; }
       if (msg.type === "web_hit") { if ((meta.webHp || 0) > 0) { meta.webHp = Math.max(0, Math.round((meta.webHp - (Number(msg.amount) || 1)) * 10) / 10); try { server.send(JSON.stringify({ type: "web_update", webHp: meta.webHp })); } catch {} } return; }
-      if (msg.type === "respawn") { meta.isDead = false; meta.webHp = 0; meta.poisonUntil = 0; meta.invisibleUntil = 0; meta.afkMs = 0; meta.petTarget = null; meta.combatUntil = 0; meta.x = SPAWN_POS.x; meta.y = SPAWN_POS.y; meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp; ensureClassStarterPresent(meta, () => this.nextId()); this.sendInvSync(server, meta); return; }
+      if (msg.type === "respawn") { meta.isDead = false; meta.webHp = 0; meta.poisonUntil = 0; meta.invisibleUntil = 0; meta.divineBuffUntil = 0; meta.paladinSkillReadyAt = 0; meta.afkMs = 0; meta.petTarget = null; meta.combatUntil = 0; meta.x = SPAWN_POS.x; meta.y = SPAWN_POS.y; meta.maxHp = computePlayerMaxHp(meta); meta.hp = meta.maxHp; ensureClassStarterPresent(meta, () => this.nextId()); this.sendInvSync(server, meta); return; }
       if (msg.type === "died") { if (!meta.isDead) this.resolvePlayerDeath(meta, server, String(msg.killerId || ""), now); return; }
 
       if (msg.type === "state" && !meta.isDead) {
@@ -1895,7 +1966,7 @@ export class ArenaRoom {
       if (msg.type === "projectile" && !meta.isDead) {
         const inDuel = this.isActiveDuelist(meta.clientId);
         if (!inDuel && isPointInSafeZone(meta.x + 16, meta.y + 20, 0)) return;
-        const ok = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt", "storm_bolt", "tamer_bolt"]);
+        const ok = new Set(["arrow", "arcane_bolt", "fire_bolt", "water_bolt", "storm_bolt", "tamer_bolt", "holy_wave"]);
         this.broadcast({ type: "projectile", ownerId: meta.clientId, inDuel, kind: ok.has(msg.kind) ? msg.kind : "arrow", x: Number(msg.x) || meta.x, y: Number(msg.y) || meta.y, vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 0, angle: Number(msg.angle) || 0, damage: Math.max(0, Math.min(35, Number(msg.damage) || 3)), damageType: msg.damageType === "magical" ? "magical" : "physical", radius: Number(msg.radius) || 5, splashRadius: Number(msg.splashRadius) || 0, pierceLeft: Math.max(0, Math.min(3, Math.floor(Number(msg.pierceLeft) || 0))), traveled: 0, maxDist: Math.max(20, Math.min(460, Number(msg.maxDist) || 200)), t: now }, server);
         return;
       }
@@ -1956,7 +2027,7 @@ export class ArenaRoom {
             hitId: String(msg.hitId || "").slice(0, 64),
             targetId: meta.clientId,
             finalDamage: finalDmg,
-            blockedPct: Math.max(0, Math.min(35, Math.round(Number(msg.blockedPct) || 0))),
+            blockedPct: Math.max(0, Math.min(40, Math.round(Number(msg.blockedPct) || 0))),
             damageType: msg.damageType === "magical" ? "magical" : "physical",
             x: Number(msg.x) || meta.x,
             y: Number(msg.y) || meta.y,
