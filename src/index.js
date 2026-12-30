@@ -7,7 +7,11 @@ const QUEST_REFRESH_MS = 20 * 60 * 1000;
 const AFK_COIN_INTERVAL_MS = 60 * 1000;
 const AFK_COIN_REWARD = 3;
 const DUEL_COUNTDOWN_MS = 3000;
+const DUEL_LOBBY_TIMEOUT_MS = 60 * 1000;
 const DUEL_REQUEUE_COOLDOWN_MS = 4000;
+const ARENA_SHRINK_INTERVAL_MS = 60 * 1000;
+const ARENA_SHRINK_STEP = 58;
+const PET_TARGET_TIMEOUT_MS = 20000;
 const MOB_TICK_MS = 100;
 const MOB_RESPAWN_MS = 9500;
 const MOB_REGEN_MS = 5000;
@@ -41,7 +45,8 @@ const PALADIN_HEAL_PCT = 0.30;
 
 const MAX_PLAYERS_PER_SERVER = 40;
 const BALANCE_THRESHOLD = 25;
-const DEFAULT_SERVERS = ["server-1", "server-2", "server-3", "server-4", "server-5"];
+const BASE_SERVERS = ["server-1", "server-2", "server-3", "server-4", "server-5"];
+const TEMP_SERVERS = ["server-6", "server-7", "server-8", "server-9", "server-10"];
 
 const HIGHER_MOB_TYPES = new Set([
   "slime_C",
@@ -64,6 +69,12 @@ const ARENA_INNER = {
   maxX: ARENA_ZONE.x + ARENA_ZONE.w - 52,
   minY: ARENA_ZONE.y + 20,
   maxY: ARENA_ZONE.y + ARENA_ZONE.h - 60,
+};
+const ARENA_BASE_SAFE = {
+  minX: ARENA_ZONE.x + 18,
+  maxX: ARENA_ZONE.x + ARENA_ZONE.w - 18,
+  minY: ARENA_ZONE.y + 18,
+  maxY: ARENA_ZONE.y + ARENA_ZONE.h - 18,
 };
 const ARENA_SPAWN_P1 = { x: ARENA_ZONE.x + 100, y: ARENA_ZONE.y + 290 };
 const ARENA_SPAWN_P2 = { x: ARENA_ZONE.x + ARENA_ZONE.w - 132, y: ARENA_ZONE.y + 290 };
@@ -154,7 +165,7 @@ const CLASSES = {
   paladin: { starterWeapon: "initiate_mace", starterArmor: "paladin_mail" },
 };
 
-// Rebalanced tame chances: [E] Slime starts at 50%; higher monsters are realistically obtainable (12%-34% base, always < 50%)
+// Rebalanced tame chances: [E] Slime starts at 50%; higher monsters are obtainable (12%-34% base, always < 50%)
 const BASE_TAME_CHANCE = {
   slime_E: 0.50,
   slime_D: 0.34,
@@ -169,69 +180,57 @@ const BASE_TAME_CHANCE = {
 };
 
 const ITEM_DEFS = {
-  // Basic Swordsman (LVL 1 starter, then LVL 2, 3, 4)
   wooden_sword: { type: "weapon", classReq: "basic_swordsman" },
   stone_sword: { type: "weapon", classReq: "basic_swordsman", price: 20, shop: "weapon_shop", unlockLevel: 2 },
   iron_sword: { type: "weapon", classReq: "basic_swordsman", price: 35, shop: "weapon_shop", unlockLevel: 3 },
   obsidian_blade: { type: "weapon", classReq: "basic_swordsman", price: 75, shop: "weapon_shop", unlockLevel: 4 },
 
-  // Archer (LVL 2 starter, then LVL 3, 4, 5)
   wooden_bow: { type: "weapon", classReq: "archer" },
   reinforced_bow: { type: "weapon", classReq: "archer", price: 20, shop: "weapon_shop", unlockLevel: 3 },
   shredder_bow: { type: "weapon", classReq: "archer", price: 45, shop: "weapon_shop", pierceCount: 1, unlockLevel: 4 },
   viper_longbow: { type: "weapon", classReq: "archer", price: 75, shop: "weapon_shop", pierceCount: 2, unlockLevel: 5 },
 
-  // Wizard (LVL 5 starter, then LVL 6, 7, 8)
   oak_staff: { type: "weapon", classReq: "wizard", element: "arcane" },
   ember_staff: { type: "weapon", classReq: "wizard", element: "fire", price: 25, shop: "weapon_shop", unlockLevel: 6 },
   tide_staff: { type: "weapon", classReq: "wizard", element: "water", price: 45, shop: "weapon_shop", unlockLevel: 7 },
   storm_staff: { type: "weapon", classReq: "wizard", element: "lightning", price: 75, shop: "weapon_shop", unlockLevel: 8 },
 
-  // Tamer (LVL 10 starter, then LVL 11, 12, 13)
   basic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.0 },
   beastmaster_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.18, price: 180, shop: "weapon_shop", unlockLevel: 11 },
   mythic_tamer_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.35, price: 400, shop: "weapon_shop", unlockLevel: 12 },
   sovereign_staff: { type: "weapon", classReq: "tamer", tameBonus: 0.50, price: 650, shop: "weapon_shop", unlockLevel: 13 },
 
-  // Paladin — Holy Magic + Melee (LVL 15 starter, then LVL 16, 17, 18)
   initiate_mace: { type: "weapon", classReq: "paladin", element: "holy" },
   consecrated_blade: { type: "weapon", classReq: "paladin", element: "holy", price: 220, shop: "weapon_shop", unlockLevel: 16 },
   radiant_hammer: { type: "weapon", classReq: "paladin", element: "holy", price: 460, shop: "weapon_shop", unlockLevel: 17 },
   seraphim_greatsword: { type: "weapon", classReq: "paladin", element: "holy", price: 750, shop: "weapon_shop", unlockLevel: 18 },
 
-  // Starter Armors (Free)
   swordsman_leather: { type: "armor", classReq: "basic_swordsman", bonusHp: 0, speedMult: 1 },
   archer_leather: { type: "armor", classReq: "archer", bonusHp: 0, speedMult: 1 },
   apprentice_robe: { type: "armor", classReq: "wizard", bonusHp: 0, speedMult: 1 },
   beast_hide: { type: "armor", classReq: "tamer", bonusHp: 10, speedMult: 1 },
   paladin_mail: { type: "armor", classReq: "paladin", bonusHp: 30, speedMult: 1 },
 
-  // Swordsman Armors (LVL 2, 3, 4)
   chainmail_vest: { type: "armor", classReq: "basic_swordsman", price: 35, shop: "armoury", unlockLevel: 2, bonusHp: 0, speedMult: 1 },
   knight_plate: { type: "armor", classReq: "basic_swordsman", price: 65, shop: "armoury", unlockLevel: 3, bonusHp: 20, speedMult: 1 },
   dragonscale_plate: { type: "armor", classReq: "basic_swordsman", price: 120, shop: "armoury", unlockLevel: 4, bonusHp: 40, speedMult: 1 },
 
-  // Archer Armors (LVL 3, 4, 5)
   scout_tunic: { type: "armor", classReq: "archer", price: 35, shop: "armoury", unlockLevel: 3, bonusHp: 0, speedMult: 1.12 },
   windstrider_cloak: { type: "armor", classReq: "archer", price: 65, shop: "armoury", unlockLevel: 4, bonusHp: 0, speedMult: 1.22 },
   shadowleaf_mantle: { type: "armor", classReq: "archer", price: 120, shop: "armoury", unlockLevel: 5, bonusHp: 0, speedMult: 1.28 },
 
-  // Wizard Armors (LVL 6, 7, 8)
   scholar_mantle: { type: "armor", classReq: "wizard", price: 35, shop: "armoury", unlockLevel: 6, bonusHp: 10, speedMult: 1 },
   archmage_vestment: { type: "armor", classReq: "wizard", price: 65, shop: "armoury", unlockLevel: 7, bonusHp: 25, speedMult: 1 },
   celestial_robe: { type: "armor", classReq: "wizard", price: 120, shop: "armoury", unlockLevel: 8, bonusHp: 40, speedMult: 1 },
 
-  // Tamer Armors (LVL 11, 12, 13)
   stalker_hide: { type: "armor", classReq: "tamer", price: 55, shop: "armoury", unlockLevel: 11, bonusHp: 20, speedMult: 1.05 },
   alpha_harness: { type: "armor", classReq: "tamer", price: 95, shop: "armoury", unlockLevel: 12, bonusHp: 30, speedMult: 1.1 },
   overlord_regalia: { type: "armor", classReq: "tamer", price: 180, shop: "armoury", unlockLevel: 13, bonusHp: 45, speedMult: 1.15 },
 
-  // Paladin Armors (LVL 16, 17, 18)
   templar_cuirass: { type: "armor", classReq: "paladin", price: 80, shop: "armoury", unlockLevel: 16, bonusHp: 45, speedMult: 1 },
   crusader_aegis: { type: "armor", classReq: "paladin", price: 140, shop: "armoury", unlockLevel: 17, bonusHp: 60, speedMult: 1 },
   seraph_plate: { type: "armor", classReq: "paladin", price: 240, shop: "armoury", unlockLevel: 18, bonusHp: 80, speedMult: 1 },
 
-  // Potions (Gentle level progression: Health LVL 1, Speed LVL 3, Invisibility LVL 5)
   health_potion: { type: "consumable", effect: "heal", classReq: null, price: 30, shop: "potion_shop", maxStack: POTION_MAX_STACK, healAmount: POTION_HEAL_AMOUNT },
   speed_potion: { type: "consumable", effect: "speed", classReq: null, price: 50, shop: "potion_shop", unlockLevel: 3, maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationMs: SPEED_POTION_DURATION_MS },
   invisibility_potion: { type: "consumable", effect: "invisibility", classReq: null, price: 100, shop: "potion_shop", unlockLevel: 5, maxStack: POTION_MAX_STACK, durationMs: INVIS_POTION_DURATION_MS },
@@ -299,11 +298,7 @@ function pickQuestsForSlot(slotStr, avoidIds = []) {
     return [...fresh, ...stale].slice(0, count);
   };
 
-  return [
-    ...pickFromTier("early", 2),
-    ...pickFromTier("mid", 2),
-    ...pickFromTier("late", 2),
-  ];
+  return [...pickFromTier("early", 2), ...pickFromTier("mid", 2), ...pickFromTier("late", 2)];
 }
 
 function getAvailableQuestIds(nowMs = Date.now()) {
@@ -328,7 +323,6 @@ function hasActivePets(meta) {
 
 function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
 
-// Softer post-level-10 XP curve: levels 1-10 stay identical, levels 11+ scale linearly (+350/lvl)
 function getXpToNext(level) {
   const lvl = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
   if (lvl <= 10) return Math.round(100 * Math.pow(lvl, 1.5));
@@ -345,9 +339,7 @@ function syncUnlockedWeapons(meta) {
     if (d && (d.type === "weapon" || d.type === "armor" || d.type === "consumable")) nextSet.add(id);
   }
   for (const [id, def] of Object.entries(ITEM_DEFS)) {
-    if (def.unlockLevel && meta.level >= def.unlockLevel) {
-      nextSet.add(id);
-    }
+    if (def.unlockLevel && meta.level >= def.unlockLevel) nextSet.add(id);
   }
   const newlyUnlocked = [];
   for (const id of nextSet) {
@@ -468,17 +460,19 @@ function ensureClassStarterPresent(meta, seqFn) {
   if (!hA && meta.inventory.length < MAX_BAG_ITEMS) { const u = `itm_${Date.now().toString(36)}_${seqFn()}`; meta.inventory.push({ uid: u, itemId: cls.starterArmor, starter: true, qty: 1 }); meta.equipped.armor = u; }
 }
 
-// Higher monsters remain obtainable (12%-34% base + staff bonus), strictly below 50% (max 48%)
 function getTameChance(weaponId, mobTypeKey) {
   const base = BASE_TAME_CHANCE[mobTypeKey] ?? 0;
   if (base <= 0) return 0;
   const def = ITEM_DEFS[weaponId];
   const bonus = def?.tameBonus || 0;
-  if (mobTypeKey === "slime_E") {
-    return Math.min(0.95, base + bonus);
-  }
+  if (mobTypeKey === "slime_E") return Math.min(0.95, base + bonus);
   const scale = mobTypeKey.endsWith("_E") ? 0.34 : mobTypeKey.endsWith("_D") ? 0.30 : mobTypeKey.endsWith("_C") ? 0.26 : 0.22;
   return Math.min(0.48, base + bonus * scale);
+}
+
+function formatServerName(roomId) {
+  const base = roomId.replace("server-", "Server ");
+  return TEMP_SERVERS.includes(roomId) ? `${base} (Temp)` : base;
 }
 
 function jsonResponse(data, status = 200) {
@@ -502,23 +496,26 @@ async function verifyTurnstile(token, secret, ip) {
   return r.ok && Boolean((await r.json()).success);
 }
 
-async function getRoomStatus(env, roomId) {
+async function getRoomStatus(env, roomId, isTemp = false) {
   try {
     const stub = env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(roomId));
     const res = await stub.fetch("https://internal/status");
     const data = await res.json();
+    const players = Number(data.players) || 0;
     return {
       id: roomId,
-      name: roomId.replace("server-", "Server "),
-      players: Number(data.players) || 0,
+      name: formatServerName(roomId),
+      temp: Boolean(isTemp),
+      players,
       maxPlayers: MAX_PLAYERS_PER_SERVER,
       balanceThreshold: BALANCE_THRESHOLD,
-      full: (Number(data.players) || 0) >= MAX_PLAYERS_PER_SERVER,
+      full: players >= MAX_PLAYERS_PER_SERVER,
     };
   } catch {
     return {
       id: roomId,
-      name: roomId.replace("server-", "Server "),
+      name: formatServerName(roomId),
+      temp: Boolean(isTemp),
       players: 0,
       maxPlayers: MAX_PLAYERS_PER_SERVER,
       balanceThreshold: BALANCE_THRESHOLD,
@@ -527,8 +524,29 @@ async function getRoomStatus(env, roomId) {
   }
 }
 
+// Automatically opens temporary servers (Server 6..10) when all 5 base servers hit 25+ players
+async function getDynamicServerList(env) {
+  const baseStatuses = await Promise.all(BASE_SERVERS.map((id) => getRoomStatus(env, id, false)));
+  const tempStatuses = await Promise.all(TEMP_SERVERS.map((id) => getRoomStatus(env, id, true)));
+
+  const visible = [...baseStatuses];
+  const allBaseAtThreshold = baseStatuses.every((s) => s.players >= BALANCE_THRESHOLD);
+  let needOverflowSlot = allBaseAtThreshold;
+
+  for (const ts of tempStatuses) {
+    if (ts.players > 0) {
+      visible.push(ts);
+      if (ts.players < BALANCE_THRESHOLD) needOverflowSlot = false;
+    } else if (needOverflowSlot) {
+      visible.push(ts);
+      needOverflowSlot = false;
+    }
+  }
+  return visible;
+}
+
 async function pickBalancedServer(env, requestedRoom) {
-  const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
+  const statuses = await getDynamicServerList(env);
   const cleanReq = requestedRoom && requestedRoom !== "auto" && requestedRoom !== "global" ? requestedRoom : "";
 
   if (cleanReq) {
@@ -562,10 +580,10 @@ export default {
     }
 
     if (url.pathname === "/servers") {
-      const statuses = await Promise.all(DEFAULT_SERVERS.map((id) => getRoomStatus(env, id)));
+      const statuses = await getDynamicServerList(env);
       return jsonResponse({
         ok: true,
-        version: "v11.2",
+        version: "v11.3",
         maxPlayersPerServer: MAX_PLAYERS_PER_SERVER,
         balanceThreshold: BALANCE_THRESHOLD,
         servers: statuses,
@@ -586,7 +604,7 @@ export default {
       return env.ARENA_ROOM.get(env.ARENA_ROOM.idFromName(picked.roomId)).fetch(newReq);
     }
 
-    return new Response("rpgreborn world worker v11.2 ok", { status: 200 });
+    return new Response("rpgreborn world worker v11.3 ok", { status: 200 });
   },
 };
 
@@ -623,6 +641,18 @@ export class ArenaRoom {
     return (this.duel.p1Id === idA && this.duel.p2Id === idB) || (this.duel.p1Id === idB && this.duel.p2Id === idA);
   }
 
+  buildDuelBorderPayload() {
+    if (!this.duel || this.duel.state !== "active") return null;
+    const stage = this.duel.borderStage || 0;
+    return {
+      active: true,
+      stage,
+      safeRect: this.duel.safeRect || { ...ARENA_BASE_SAFE },
+      nextShrinkAt: this.duel.nextShrinkAt || 0,
+      dps: stage > 0 ? 5 + (stage - 1) * 2 : 0,
+    };
+  }
+
   buildDuelPlayerSummary(meta, ready) {
     const wId = getEquippedItemId(meta, "weapon");
     const aId = getEquippedItemId(meta, "armor");
@@ -646,7 +676,7 @@ export class ArenaRoom {
     const p1 = this.findByClientId(this.duel.p1Id);
     const p2 = this.findByClientId(this.duel.p2Id);
     if (!p1 || !p2) {
-      this.cancelDuelLobby("Opponent disconnected.");
+      this.cancelDuelLobby("Opponent disconnected.", false);
       return;
     }
     const maxBet = Math.min(ceilCoins(p1.meta.coins), ceilCoins(p2.meta.coins));
@@ -660,6 +690,7 @@ export class ArenaRoom {
       betAmount: Math.max(0, Math.floor(this.duel.betAmount || 0)),
       maxBet,
       countdownEndAt: this.duel.countdownEndAt || 0,
+      lobbyTimeoutAt: this.duel.lobbyTimeoutAt || 0,
       p1: this.buildDuelPlayerSummary(p1.meta, this.duel.p1Ready),
       p2: this.buildDuelPlayerSummary(p2.meta, this.duel.p2Ready),
     };
@@ -680,13 +711,14 @@ export class ArenaRoom {
       queueCount = 2;
     }
     const busy = Boolean(this.duel && this.duel.state === "active");
-    const sig = `${queueCount},${busy ? 1 : 0}`;
+    const border = this.buildDuelBorderPayload();
+    const sig = `${queueCount},${busy ? 1 : 0},${border ? `${border.stage}:${border.nextShrinkAt}` : "none"}`;
     if (!force && sig === this.lastArenaMetaSig) return;
     this.lastArenaMetaSig = sig;
-    this.broadcast({ type: "arena_meta", queueCount, busy });
+    this.broadcast({ type: "arena_meta", queueCount, busy, border });
   }
 
-  cancelDuelLobby(reason = "Duel cancelled.") {
+  cancelDuelLobby(reason = "Duel cancelled.", teleportToSpawn = false) {
     if (!this.duel) return;
     const d = this.duel;
     const now = Date.now();
@@ -695,7 +727,21 @@ export class ArenaRoom {
       const found = this.findByClientId(pid);
       if (found) {
         found.meta.duelCooldownUntil = now + DUEL_REQUEUE_COOLDOWN_MS;
-        try { found.sock.send(JSON.stringify({ type: "duel_closed", reason })); } catch {}
+        if (teleportToSpawn && !found.meta.isDead) {
+          found.meta.x = SPAWN_POS.x;
+          found.meta.y = SPAWN_POS.y;
+          found.meta.vx = 0;
+          found.meta.vy = 0;
+          this.broadcast({ type: "state", ...this.buildPlayerPayload(found.meta, now) });
+        }
+        try {
+          found.sock.send(JSON.stringify({
+            type: "duel_closed",
+            reason,
+            teleportedToSpawn: Boolean(teleportToSpawn),
+            spawnPos: teleportToSpawn ? SPAWN_POS : null,
+          }));
+        } catch {}
       }
     }
     this.broadcastArenaMeta(true);
@@ -706,13 +752,13 @@ export class ArenaRoom {
     const p1 = this.findByClientId(this.duel.p1Id);
     const p2 = this.findByClientId(this.duel.p2Id);
     if (!p1 || !p2 || p1.meta.isDead || p2.meta.isDead) {
-      this.cancelDuelLobby("A player left before the duel started.");
+      this.cancelDuelLobby("A player left before the duel started.", false);
       return;
     }
 
     const bet = this.duel.betEnabled ? Math.max(0, Math.floor(this.duel.betAmount || 0)) : 0;
     if (bet > 0 && (ceilCoins(p1.meta.coins) < bet || ceilCoins(p2.meta.coins) < bet)) {
-      this.cancelDuelLobby("Insufficient coins for the agreed bet.");
+      this.cancelDuelLobby("Insufficient coins for the agreed bet.", false);
       return;
     }
 
@@ -724,6 +770,10 @@ export class ArenaRoom {
     this.duel.betAmount = bet;
     this.duel.state = "active";
     this.duel.startedAt = now;
+    this.duel.borderStage = 0;
+    this.duel.nextShrinkAt = now + ARENA_SHRINK_INTERVAL_MS;
+    this.duel.safeRect = { ...ARENA_BASE_SAFE };
+    this.duel.lastBorderDmgAt = now;
 
     this.duel.p1SavedPets = (p1.meta.pets || []).map((p) => ({ ...p }));
     this.duel.p2SavedPets = (p2.meta.pets || []).map((p) => ({ ...p }));
@@ -759,6 +809,7 @@ export class ArenaRoom {
     setupFighter(p1, ARENA_SPAWN_P1, "right");
     setupFighter(p2, ARENA_SPAWN_P2, "left");
 
+    const border = this.buildDuelBorderPayload();
     const startMsg1 = {
       type: "duel_start",
       duelId: this.duel.id,
@@ -768,6 +819,7 @@ export class ArenaRoom {
       opponentName: p2.meta.username,
       betAmount: bet,
       potTotal: this.duel.escrowTotal,
+      border,
     };
     const startMsg2 = {
       type: "duel_start",
@@ -778,6 +830,7 @@ export class ArenaRoom {
       opponentName: p1.meta.username,
       betAmount: bet,
       potTotal: this.duel.escrowTotal,
+      border,
     };
     try { p1.sock.send(JSON.stringify(startMsg1)); } catch {}
     try { p2.sock.send(JSON.stringify(startMsg2)); } catch {}
@@ -852,6 +905,40 @@ export class ArenaRoom {
     this.broadcastArenaMeta(true);
   }
 
+  // Shared taming roll used for BOTH direct Tamer kills AND Tamer pet kills
+  tryTameMob(meta, sock, mob, cfg, now) {
+    if (!meta || meta.classId !== "tamer") return;
+    const wId = getEquippedItemId(meta, "weapon");
+    if (!wId || (!wId.includes("tamer_staff") && wId !== "sovereign_staff")) return;
+    if ((meta.pets || []).length >= MAX_PETS) {
+      try { sock?.send(JSON.stringify({ type: "tame_full", maxPets: MAX_PETS })); } catch {}
+      return;
+    }
+    const chance = getTameChance(wId, mob.typeKey);
+    if (chance <= 0) return;
+    if (Math.random() < chance) {
+      const newPet = {
+        id: `pet_${Date.now().toString(36)}_${this.nextId()}`,
+        typeKey: mob.typeKey,
+        label: cfg.label,
+        xpValue: cfg.xpReward,
+        hp: cfg.maxHp,
+        maxHp: cfg.maxHp,
+        x: mob.x,
+        y: mob.y,
+        vx: 0,
+        vy: 0,
+        lastAtkAt: now,
+        lastHealAt: now,
+      };
+      meta.pets.push(newPet);
+      try { sock?.send(JSON.stringify({ type: "tame_success", pet: this.serializePet(newPet), chancePct: Math.round(chance * 100) })); } catch {}
+      this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, sock);
+    } else {
+      try { sock?.send(JSON.stringify({ type: "tame_fail", label: cfg.label, chancePct: Math.round(chance * 100) })); } catch {}
+    }
+  }
+
   pickWildernessSpot(typeKey, forcedSide = -1, fixedSpot = null) {
     const cfg = MOB_TYPES[typeKey] || MOB_TYPES.slime_E;
     if (
@@ -913,12 +1000,12 @@ export class ArenaRoom {
     const add = (id, typeKey, side, spot) => {
       const cfg = MOB_TYPES[typeKey];
       this.mobs.set(id, {
-        id, typeKey, kind: cfg.kind, tier: cfg.tier, side, fixedHome: spot,
+        id, typeKey, kind: cfg.kind, tier: cfg.tier, side, fixedHome: spot, spawnEpoch: 1,
         x: spot.x, y: spot.y, vx: 0, vy: 0, hp: cfg.maxHp, maxHp: cfg.maxHp,
         alive: true, aggro: false, lastAttackAt: 0, lastWebAt: 0, lastHealAt: 0,
         lastPoisonAt: 0, lastBoltAt: 0, nextRegenAt: 0, wanderX: spot.x, wanderY: spot.y,
         nextWanderAt: now + 1000 + Math.random() * 1500, respawnAt: 0, seenHits: new Set(),
-        lastHitById: "", lastHitAt: 0, alertUntil: 0, alertX: 0, alertY: 0,
+        lastHitById: "", lastHitByPetId: "", lastHitAt: 0, alertUntil: 0, alertX: 0, alertY: 0,
         lastStealthScanAt: 0, noticedInvisibleId: "", noticedUntil: 0,
       });
     };
@@ -1179,7 +1266,12 @@ export class ArenaRoom {
           betAmount: 0,
           escrowTotal: 0,
           countdownEndAt: 0,
+          lobbyTimeoutAt: now + DUEL_LOBBY_TIMEOUT_MS,
           startedAt: 0,
+          borderStage: 0,
+          nextShrinkAt: 0,
+          safeRect: { ...ARENA_BASE_SAFE },
+          lastBorderDmgAt: 0,
           p1SavedPets: [],
           p2SavedPets: [],
         };
@@ -1194,9 +1286,53 @@ export class ArenaRoom {
         !isPointInDuelBox(p1.meta.x + 16, p1.meta.y + 20, 18) ||
         !isPointInDuelBox(p2.meta.x + 16, p2.meta.y + 20, 18)
       ) {
-        this.cancelDuelLobby("A player stepped out of the Duel Box.");
+        this.cancelDuelLobby("A player stepped out of the Duel Box.", false);
+      } else if (this.duel.state === "lobby" && now >= (this.duel.lobbyTimeoutAt || 0)) {
+        // 1-minute agreement timer expired: teleport both players back to Town Spawn
+        this.cancelDuelLobby("1 min expired without agreement — teleported to spawn!", true);
       } else if (this.duel.state === "countdown" && now >= this.duel.countdownEndAt) {
         this.startActiveDuel(now);
+      }
+    } else if (this.duel.state === "active") {
+      // Every minute, shrink the red transparent Arena border inward
+      if (now >= (this.duel.nextShrinkAt || 0)) {
+        this.duel.borderStage = (this.duel.borderStage || 0) + 1;
+        this.duel.nextShrinkAt = now + ARENA_SHRINK_INTERVAL_MS;
+        const inset = this.duel.borderStage * ARENA_SHRINK_STEP;
+        const cx = ARENA_ZONE.x + ARENA_ZONE.w / 2;
+        const cy = ARENA_ZONE.y + ARENA_ZONE.h / 2;
+        const halfW = Math.max(0, (ARENA_BASE_SAFE.maxX - ARENA_BASE_SAFE.minX) / 2 - inset);
+        const halfH = Math.max(0, (ARENA_BASE_SAFE.maxY - ARENA_BASE_SAFE.minY) / 2 - inset);
+        this.duel.safeRect = {
+          minX: Math.round(cx - halfW),
+          maxX: Math.round(cx + halfW),
+          minY: Math.round(cy - halfH),
+          maxY: Math.round(cy + halfH),
+        };
+        this.broadcastArenaMeta(true);
+      }
+
+      // Tick red border damage once per second on any fighter standing outside safeRect
+      if ((this.duel.borderStage || 0) > 0 && now - (this.duel.lastBorderDmgAt || 0) >= 1000) {
+        this.duel.lastBorderDmgAt = now;
+        const dps = 5 + (this.duel.borderStage - 1) * 2;
+        const sr = this.duel.safeRect;
+        for (const pid of [this.duel.p1Id, this.duel.p2Id]) {
+          const found = this.findByClientId(pid);
+          if (!found || found.meta.isDead) continue;
+          const px = found.meta.x + 16;
+          const py = found.meta.y + 20;
+          const outside = px < sr.minX || px > sr.maxX || py < sr.minY || py > sr.maxY;
+          if (outside) {
+            try {
+              found.sock.send(JSON.stringify({
+                type: "arena_border_hit",
+                amount: dps,
+                stage: this.duel.borderStage,
+              }));
+            } catch {}
+          }
+        }
       }
     }
     this.broadcastArenaMeta(false);
@@ -1253,15 +1389,24 @@ export class ArenaRoom {
         pm.afkMs = 0;
       }
 
+      // --- Tamer Pet AI: strictly attacks ONLY targets the Tamer explicitly hit (same spawnEpoch + within 20s) ---
       if (hasActivePets(pm)) {
-        if (inSafe) pm.petTarget = null;
+        if (inSafe || (pm.petTarget && now - (pm.petTargetAt || 0) > PET_TARGET_TIMEOUT_MS)) {
+          pm.petTarget = null;
+        }
 
         let targetMob = null;
         let targetPlayerObj = null;
         if (pm.petTarget && !inSafe) {
           if (!inDuel && pm.petTarget.kind === "mob") {
             const tm = this.mobs.get(pm.petTarget.id);
-            if (tm && tm.alive && !isPointInSafeZone(tm.x, tm.y, 0) && Math.hypot(tm.x - ownerX, tm.y - ownerY) <= 680) {
+            if (
+              tm &&
+              tm.alive &&
+              tm.spawnEpoch === pm.petTarget.epoch &&
+              !isPointInSafeZone(tm.x, tm.y, 0) &&
+              Math.hypot(tm.x - ownerX, tm.y - ownerY) <= 560
+            ) {
               targetMob = tm;
             } else {
               pm.petTarget = null;
@@ -1270,7 +1415,7 @@ export class ArenaRoom {
             const tp = this.findByClientId(pm.petTarget.id);
             const duelAllowed = inDuel && tp && this.isDuelOpponent(pm.clientId, tp.meta.clientId);
             const openAllowed = !inDuel && tp && !tp.meta.isDead && now - tp.meta.joinedAt >= SPAWN_SHIELD_MS && !isPointInSafeZone(tp.meta.x + 16, tp.meta.y + 20, 0);
-            if (tp && !tp.meta.isDead && (duelAllowed || openAllowed) && Math.hypot(tp.meta.x + 16 - ownerX, tp.meta.y + 20 - ownerY) <= 680) {
+            if (tp && !tp.meta.isDead && (duelAllowed || openAllowed) && Math.hypot(tp.meta.x + 16 - ownerX, tp.meta.y + 20 - ownerY) <= 560) {
               targetPlayerObj = tp;
             } else {
               pm.petTarget = null;
@@ -1317,8 +1462,9 @@ export class ArenaRoom {
                 targetMob.hp = Math.max(0, Math.round((targetMob.hp - pdmg) * 10) / 10);
                 targetMob.aggro = true;
                 targetMob.lastHitById = pm.clientId;
+                targetMob.lastHitByPetId = pet.id;
                 targetMob.lastHitAt = now;
-                targetMob.alertUntil = now + 8000;
+                targetMob.alertUntil = now + 10000;
                 if (pCfg.isWitch) {
                   const ang = Math.atan2(targetMob.y - pet.y, targetMob.x - pet.x);
                   this.broadcast({ type: "projectile", ownerId: `pet:${pet.id}`, kind: "witch_bolt", x: pet.x, y: pet.y, vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320, angle: ang, damage: 0, damageType: "magical", radius: 6, maxDist: Math.min(220, distToTarget + 10) });
@@ -1328,6 +1474,8 @@ export class ArenaRoom {
                   const mCfg = MOB_TYPES[targetMob.typeKey];
                   targetMob.alive = false; targetMob.vx = 0; targetMob.vy = 0; targetMob.aggro = false; targetMob.respawnAt = now + MOB_RESPAWN_MS;
                   this.broadcast({ type: "mob_killed", mobId: targetMob.id, killerId: pm.clientId });
+                  // Apply taming percentage roll when a Tamer's pet kills a wild mob too!
+                  this.tryTameMob(pm, sock, targetMob, mCfg, now);
                   this.spawnCoin(targetMob.x, targetMob.y, mCfg.coinDrop);
                   this.grantXpToMeta(pm, mCfg.xpReward, sock);
                   ensureQuestSlot(pm, now);
@@ -1405,8 +1553,8 @@ export class ArenaRoom {
       if (!m.alive) {
         if (now >= m.respawnAt) {
           const s = this.pickWildernessSpot(m.typeKey, m.side, m.fixedHome);
-          m.alive = true; m.x = s.x; m.y = s.y; m.hp = cfg.maxHp; m.vx = 0; m.vy = 0; m.aggro = false;
-          m.seenHits.clear(); m.lastHitById = ""; m.alertUntil = 0; m.noticedInvisibleId = ""; m.noticedUntil = 0;
+          m.alive = true; m.spawnEpoch = (m.spawnEpoch || 1) + 1; m.x = s.x; m.y = s.y; m.hp = cfg.maxHp; m.vx = 0; m.vy = 0; m.aggro = false;
+          m.seenHits.clear(); m.lastHitById = ""; m.lastHitByPetId = ""; m.alertUntil = 0; m.noticedInvisibleId = ""; m.noticedUntil = 0;
         } else {
           snap.push(this.serializeMob(m));
           continue;
@@ -1427,63 +1575,83 @@ export class ArenaRoom {
       let performedStealthScan = false;
 
       for (const [sock, pm] of this.sessions.entries()) {
-        if (pm.isDead || this.isActiveDuelist(pm.clientId) || now - pm.joinedAt < SPAWN_SHIELD_MS || distanceOutsideSafeZone(pm.x + 16, pm.y + 20) < minTown - 12) continue;
+        if (pm.isDead || this.isActiveDuelist(pm.clientId)) continue;
 
-        const dPlayer = Math.hypot(pm.x + 16 - m.x, pm.y + 20 - m.y);
-        const isInvis = now < (pm.invisibleUntil || 0);
-        const effAggro = isInvis ? cfg.aggroRadius * (isHigherMob ? 0.50 : 0.25) : cfg.aggroRadius;
+        // 1. Check player target (only if outside spawn shield & mob's town buffer)
+        if (now - pm.joinedAt >= SPAWN_SHIELD_MS && distanceOutsideSafeZone(pm.x + 16, pm.y + 20) >= minTown - 12) {
+          const dPlayer = Math.hypot(pm.x + 16 - m.x, pm.y + 20 - m.y);
+          const isInvis = now < (pm.invisibleUntil || 0);
+          const effAggro = isInvis ? cfg.aggroRadius * (isHigherMob ? 0.50 : 0.25) : cfg.aggroRadius;
 
-        if (dPlayer <= Math.min(best, effAggro)) {
-          let detected = true;
-          if (isInvis) {
-            const alreadyNoticed = m.noticedInvisibleId === pm.clientId && now < (m.noticedUntil || 0);
-            if (alreadyNoticed) {
-              m.noticedUntil = now + 2200;
-            } else if (canScanStealth) {
-              performedStealthScan = true;
-              const isWalking = Math.hypot(pm.vx || 0, pm.vy || 0) > 6;
-              const noticeChance = isHigherMob
-                ? (isWalking ? 0.32 : 0.16)
-                : (isWalking ? 0.16 : 0.08);
-              if (Math.random() < noticeChance) {
-                m.noticedInvisibleId = pm.clientId;
-                m.noticedUntil = now + 3800;
+          if (dPlayer <= Math.min(best, effAggro)) {
+            let detected = true;
+            if (isInvis) {
+              const alreadyNoticed = m.noticedInvisibleId === pm.clientId && now < (m.noticedUntil || 0);
+              if (alreadyNoticed) {
+                m.noticedUntil = now + 2200;
+              } else if (canScanStealth) {
+                performedStealthScan = true;
+                const isWalking = Math.hypot(pm.vx || 0, pm.vy || 0) > 6;
+                const noticeChance = isHigherMob
+                  ? (isWalking ? 0.32 : 0.16)
+                  : (isWalking ? 0.16 : 0.08);
+                if (Math.random() < noticeChance) {
+                  m.noticedInvisibleId = pm.clientId;
+                  m.noticedUntil = now + 3800;
+                } else {
+                  detected = false;
+                }
               } else {
                 detected = false;
               }
-            } else {
-              detected = false;
             }
-          }
-          if (detected) {
-            best = dPlayer; tSock = sock; tMeta = pm; tPetIdx = -1;
+            if (detected) {
+              best = dPlayer; tSock = sock; tMeta = pm; tPetIdx = -1;
+            }
           }
         }
 
+        // 2. Check active Tamer pets independently (so wild mobs ALWAYS see & retaliate against pets!)
         if (hasActivePets(pm)) {
           for (let i = 0; i < pm.pets.length; i += 1) {
-            if (isPointInSafeZone(pm.pets[i].x, pm.pets[i].y, 0)) continue;
-            const dPet = Math.hypot(pm.pets[i].x - m.x, pm.pets[i].y - m.y);
-            if (dPet <= best) { best = dPet; tSock = sock; tMeta = pm; tPetIdx = i; }
+            const pet = pm.pets[i];
+            if (isPointInSafeZone(pet.x, pet.y, 0)) continue;
+            const dPet = Math.hypot(pet.x - m.x, pet.y - m.y);
+            const isRetaliatingThisPet = m.lastHitByPetId === pet.id && now < (m.alertUntil || 0);
+            const petDetectRange = isRetaliatingThisPet ? cfg.aggroRadius + 260 : best;
+            if (dPet <= petDetectRange && (isRetaliatingThisPet || dPet <= best)) {
+              best = Math.min(best, dPet);
+              tSock = sock;
+              tMeta = pm;
+              tPetIdx = i;
+            }
           }
         }
       }
       if (performedStealthScan) m.lastStealthScanAt = now;
 
-      const isStronger = m.typeKey !== "slime_E" && m.typeKey !== "slime_D";
-      if (!tMeta && isStronger && m.lastHitById && now < (m.alertUntil || 0)) {
+      // Retaliate against whoever hit this mob recently (player OR pet) so attacked mobs never stand idle
+      if (!tMeta && m.lastHitById && now < (m.alertUntil || 0)) {
         const attacker = this.findByClientId(m.lastHitById);
-        if (
-          attacker &&
-          !attacker.meta.isDead &&
-          !this.isActiveDuelist(attacker.meta.clientId) &&
-          now >= (attacker.meta.invisibleUntil || 0) &&
-          distanceOutsideSafeZone(attacker.meta.x + 16, attacker.meta.y + 20) >= minTown - 12 &&
-          Math.hypot(attacker.meta.x + 16 - m.x, attacker.meta.y + 20 - m.y) <= cfg.aggroRadius + 240
-        ) {
-          tSock = attacker.sock;
-          tMeta = attacker.meta;
-          tPetIdx = -1;
+        if (attacker && !attacker.meta.isDead && !this.isActiveDuelist(attacker.meta.clientId)) {
+          if (hasActivePets(attacker.meta) && m.lastHitByPetId) {
+            const pIdx = attacker.meta.pets.findIndex((p) => p.id === m.lastHitByPetId && !isPointInSafeZone(p.x, p.y, 0));
+            if (pIdx !== -1 && Math.hypot(attacker.meta.pets[pIdx].x - m.x, attacker.meta.pets[pIdx].y - m.y) <= cfg.aggroRadius + 260) {
+              tSock = attacker.sock;
+              tMeta = attacker.meta;
+              tPetIdx = pIdx;
+            }
+          }
+          if (
+            !tMeta &&
+            now >= (attacker.meta.invisibleUntil || 0) &&
+            distanceOutsideSafeZone(attacker.meta.x + 16, attacker.meta.y + 20) >= minTown - 12 &&
+            Math.hypot(attacker.meta.x + 16 - m.x, attacker.meta.y + 20 - m.y) <= cfg.aggroRadius + 240
+          ) {
+            tSock = attacker.sock;
+            tMeta = attacker.meta;
+            tPetIdx = -1;
+          }
         }
       }
 
@@ -1494,14 +1662,24 @@ export class ArenaRoom {
         const dx = tx - m.x, dy = ty - m.y, dist = Math.hypot(dx, dy);
 
         if (tPetIdx >= 0) {
-          if (dist > cfg.attackRange - 6) this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTown); else { m.vx = 0; m.vy = 0; }
-          if (dist <= cfg.attackRange && now - m.lastAttackAt >= cfg.attackCooldownMs) {
+          const petHitRange = cfg.isWitch ? 210 : Math.max(46, cfg.attackRange + 6);
+          if (dist > (cfg.isWitch ? 155 : cfg.attackRange - 6)) {
+            this.moveMobWithAvoidance(m, dx, dy, cfg.speed, dt, cfg.radius, minTown);
+          } else {
+            m.vx = 0; m.vy = 0;
+          }
+          if (dist <= petHitRange && now - m.lastAttackAt >= cfg.attackCooldownMs) {
             m.lastAttackAt = now;
             const pet = tMeta.pets[tPetIdx];
+            if (cfg.isWitch) {
+              const ang = Math.atan2(pet.y - m.y, pet.x - m.x);
+              this.broadcast({ type: "projectile", ownerId: `mob:${m.id}`, kind: "witch_bolt", x: m.x, y: m.y, vx: Math.cos(ang) * 305, vy: Math.sin(ang) * 305, angle: ang, damage: 0, damageType: "magical", radius: 6, maxDist: Math.min(220, dist + 10) });
+            }
             pet.hp = Math.max(0, Math.round((pet.hp - cfg.damage) * 10) / 10);
             this.broadcast({ type: "pet_damaged", ownerId: tMeta.clientId, petId: pet.id, attackerId: `mob:${m.id}`, amount: cfg.damage, hp: pet.hp, maxHp: pet.maxHp, x: Math.round(pet.x), y: Math.round(pet.y), damageType: cfg.isWitch ? "magical" : "physical" });
             if (pet.hp <= 0) {
               const deadLabel = pet.label;
+              if (m.lastHitByPetId === pet.id) m.lastHitByPetId = "";
               tMeta.pets.splice(tPetIdx, 1);
               this.sendInvSync(tSock, tMeta);
               try { tSock.send(JSON.stringify({ type: "pet_died", label: deadLabel })); } catch {}
@@ -1586,7 +1764,7 @@ export class ArenaRoom {
         const winnerId = this.duel.p1Id === meta.clientId ? this.duel.p2Id : this.duel.p1Id;
         this.finishDuel(winnerId, meta.clientId, "Opponent disconnected");
       } else {
-        this.cancelDuelLobby("Opponent disconnected.");
+        this.cancelDuelLobby("Opponent disconnected.", false);
       }
     }
     this.sessions.delete(socket);
@@ -1619,7 +1797,7 @@ export class ArenaRoom {
       if (this.mobs.size === 0) this.initMobs();
       let alive = 0; const byType = {};
       for (const m of this.mobs.values()) if (m.alive) { alive += 1; byType[m.typeKey] = (byType[m.typeKey] || 0) + 1; }
-      return jsonResponse({ ok: true, version: "v11.2", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
+      return jsonResponse({ ok: true, version: "v11.3", worldSize: `${WORLD_W}x${WORLD_H}`, questSlot: getQuestSlot(), totalMobs: this.mobs.size, aliveMobs: alive, byType, players: this.sessions.size });
     }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const roomId = String(url.searchParams.get("room") || "server-1").slice(0, 32);
@@ -1655,12 +1833,13 @@ export class ArenaRoom {
     const playersSnap = []; for (const m of this.sessions.values()) if (m.clientId !== clientId) playersSnap.push(this.buildPlayerPayload(m, nowInit));
     server.send(JSON.stringify({
       type: "snapshot",
-      serverVersion: "v11.2",
+      serverVersion: "v11.3",
       roomId,
-      serverName: roomId.replace("server-", "Server "),
+      serverName: formatServerName(roomId),
       questSlot: getQuestSlot(nowInit),
       availableQuests: getAvailableQuestIds(nowInit),
       mobCount: this.mobs.size,
+      arenaBorder: this.buildDuelBorderPayload(),
       players: playersSnap,
       mobs: [...this.mobs.values()].map((m) => this.serializeMob(m)),
       coins: [...this.coins.values()].map((c) => this.serializeCoin(c)),
@@ -1693,7 +1872,6 @@ export class ArenaRoom {
         this.sendInvSync(server, meta); this.sendQuestSync(server, meta, now); return;
       }
 
-      // --- Paladin Divine Aegis Skill (30s CD: Heal 30% Max HP + Cleanse Poison + 6s +25% Defense Buff) ---
       if (msg.type === "paladin_skill") {
         if (meta.isDead || meta.classId !== "paladin") return;
         if (now < (meta.paladinSkillReadyAt || 0)) return;
@@ -1718,7 +1896,6 @@ export class ArenaRoom {
         return;
       }
 
-      // --- Duel Lobby, Betting & Combat Messages ---
       if (msg.type === "duel_toggle_bet") {
         if (!this.duel || (this.duel.state !== "lobby" && this.duel.state !== "countdown")) return;
         if (this.duel.p1Id !== meta.clientId && this.duel.p2Id !== meta.clientId) return;
@@ -1776,7 +1953,7 @@ export class ArenaRoom {
           const winnerId = this.duel.p1Id === meta.clientId ? this.duel.p2Id : this.duel.p1Id;
           this.finishDuel(winnerId, meta.clientId, "Forfeit");
         } else {
-          this.cancelDuelLobby(`${meta.username} cancelled the duel.`);
+          this.cancelDuelLobby(`${meta.username} cancelled the duel.`, false);
         }
         return;
       }
@@ -1836,9 +2013,7 @@ export class ArenaRoom {
         if (nextCls === "paladin" && !meta.paladinUnlocked) { if (meta.level < PALADIN_UNLOCK_LEVEL || meta.coins < PALADIN_UNLOCK_COINS) { server.send(JSON.stringify({ type: "class_error", message: `Paladin needs LVL ${PALADIN_UNLOCK_LEVEL} & ${PALADIN_UNLOCK_COINS}c.` })); return; } meta.coins -= PALADIN_UNLOCK_COINS; meta.paladinUnlocked = true; }
         const prev = meta.classId; meta.classId = nextCls;
         meta.petTarget = null;
-        if (prev === "paladin" && nextCls !== "paladin") {
-          meta.divineBuffUntil = 0;
-        }
+        if (prev === "paladin" && nextCls !== "paladin") meta.divineBuffUntil = 0;
         if (nextCls !== prev) {
           meta.inventory = stripOldStarterGear(meta.inventory, prev);
           const fresh = makeStarter(nextCls, () => this.nextId());
@@ -2106,7 +2281,7 @@ export class ArenaRoom {
         }
         meta.combatUntil = now + COMBAT_TAG_MS;
         if (hasActivePets(meta) && mob.hp > 0) {
-          meta.petTarget = { kind: "mob", id: mob.id };
+          meta.petTarget = { kind: "mob", id: mob.id, epoch: mob.spawnEpoch };
           meta.petTargetAt = now;
         }
         this.broadcast({ type: "mob_damaged", mobId: mob.id, attackerId: meta.clientId, amount: amt, hp: mob.hp, damageType: msg.damageType === "magical" ? "magical" : "physical" });
@@ -2114,23 +2289,7 @@ export class ArenaRoom {
           const cfg = MOB_TYPES[mob.typeKey]; mob.alive = false; mob.vx = 0; mob.vy = 0; mob.aggro = false; mob.respawnAt = now + MOB_RESPAWN_MS;
           if (meta.petTarget?.kind === "mob" && meta.petTarget.id === mob.id) meta.petTarget = null;
           this.broadcast({ type: "mob_killed", mobId: mob.id, killerId: meta.clientId });
-          const wId = getEquippedItemId(meta, "weapon");
-          if (meta.classId === "tamer" && wId && (wId.includes("tamer_staff") || wId === "sovereign_staff")) {
-            if ((meta.pets || []).length >= MAX_PETS) {
-              try { server.send(JSON.stringify({ type: "tame_full", maxPets: MAX_PETS })); } catch {}
-            } else {
-              const chance = getTameChance(wId, mob.typeKey);
-              if (Math.random() < chance) {
-                const newPet = { id: `pet_${Date.now().toString(36)}_${this.nextId()}`, typeKey: mob.typeKey, label: cfg.label, xpValue: cfg.xpReward, hp: cfg.maxHp, maxHp: cfg.maxHp, x: mob.x, y: mob.y, vx: 0, vy: 0, lastAtkAt: now, lastHealAt: now };
-                meta.pets.push(newPet);
-                this.sendInvSync(server, meta);
-                try { server.send(JSON.stringify({ type: "tame_success", pet: this.serializePet(newPet), chancePct: Math.round(chance * 100) })); } catch {}
-                this.broadcast({ type: "state", ...this.buildPlayerPayload(meta, now) }, server);
-              } else {
-                try { server.send(JSON.stringify({ type: "tame_fail", label: cfg.label, chancePct: Math.round(chance * 100) })); } catch {}
-              }
-            }
-          }
+          this.tryTameMob(meta, server, mob, cfg, now);
           this.spawnCoin(mob.x, mob.y, cfg.coinDrop); this.grantXpToMeta(meta, cfg.xpReward, server);
           this.sendInvSync(server, meta);
           ensureQuestSlot(meta, now);
