@@ -1,12 +1,17 @@
 name = "rpgreborn-arena"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2024-12-01"
 
 [durable_objects]
 bindings = [
-  { name = "ARENA_ROOM", class_name = "ArenaRoom" }
+  { name = "ARENA_ROOM", class_name = "ArenaRoom" },
+  { name = "SOCIAL_HUB", class_name = "SocialHub" }
 ]
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["ArenaRoom"]
+new_classes = ["ArenaRoom"]
+
+[[migrations]]
+tag = "v2"
+new_classes = ["SocialHub"]
