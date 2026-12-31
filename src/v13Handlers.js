@@ -323,7 +323,7 @@ export function handleClassActiveSkill(msg, player, sendTo, broadcast) {
 }
 
 /**
- * Handles all server-authoritative Admin Console commands for mohdzainify@gmail.com.
+ * Handles all server-authoritative Admin Console commands for viberfire1234@gmail.com.
  */
 export function handleAdminCommand(msg, player, ctx) {
   if (msg.type !== 'admin_cmd') return false;
