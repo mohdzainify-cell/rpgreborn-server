@@ -10,8 +10,8 @@ bindings = [
 
 [[migrations]]
 tag = "v1"
-new_classes = ["ArenaRoom"]
+new_sqlite_classes = ["ArenaRoom"]
 
 [[migrations]]
 tag = "v2"
-new_classes = ["SocialHub"]
+new_sqlite_classes = ["SocialHub"]
