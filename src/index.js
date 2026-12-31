@@ -4,8 +4,7 @@ import {
   ARENA_SPAWN_P2,
   ARENA_ZONE,
   DUEL_BOX,
-  MAINLAND_OFFSET_X,
-  MAINLAND_OFFSET_Y,
+  PLAZA_FOUNTAIN,
   REGIONS,
   SAFE_ZONE,
   SERVER_VERSION,
@@ -13,7 +12,6 @@ import {
   isPointInAfkZone,
   isPointInDuelBox,
   isPointInSafeZone,
-  rectContains,
 } from './worldConfig.js';
 import {
   createWorldBossState,
@@ -52,6 +50,7 @@ const SAFE_HEAL_INTERVAL_SEC = 3;
 const SAFE_HEAL_AMOUNT = 10;
 const SPEED_POTION_DURATION_SEC = 18;
 const INVIS_POTION_DURATION_SEC = 12;
+const FOUNTAIN_MOSAIC_RADIUS = 172;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -59,7 +58,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-// --- Server-Authoritative Class, Item, Quest & Mainland Mob Tables ---
+// --- Server-Authoritative Class, Item, 14-Quest & Mainland Mob Tables ---
 const CLASS_CONFIG = {
   basic_swordsman: { reqLevel: 1, cost: 0, starterWeapon: 'wood_sword', starterArmor: 'leather_tunic' },
   archer: { reqLevel: 2, cost: 25, starterWeapon: 'short_bow', starterArmor: 'leather_tunic' },
@@ -69,55 +68,91 @@ const CLASS_CONFIG = {
   assassin: { reqLevel: 20, cost: 350, starterWeapon: 'iron_daggers', starterArmor: 'shadow_cloak' },
 };
 
+const BOSS_ONLY_ITEMS = new Set([
+  'primordial_staff',
+  'devourer_maul',
+  'kings_blade',
+  'venomfang_daggers',
+  'golem_plate',
+  'coven_robes',
+  'frostguard_aegis',
+  'primordial_crown',
+  'ancient_core',
+  'venom_core',
+  'cursed_essence',
+  'frost_shard',
+  'primordial_heart',
+]);
+
 const ITEM_CATALOG = {
-  // Swordsman weapons
+  // Swordsman
   wood_sword: { type: 'weapon', classReq: 'basic_swordsman', price: 15, unlockLevel: 1, maxStack: 1 },
+  wooden_sword: { type: 'weapon', classReq: 'basic_swordsman', price: 15, unlockLevel: 1, maxStack: 1 },
   stone_sword: { type: 'weapon', classReq: 'basic_swordsman', price: 35, unlockLevel: 2, maxStack: 1 },
   iron_sword: { type: 'weapon', classReq: 'basic_swordsman', price: 90, unlockLevel: 5, maxStack: 1 },
+  steel_sword: { type: 'weapon', classReq: 'basic_swordsman', price: 140, unlockLevel: 7, maxStack: 1 },
   obsidian_blade: { type: 'weapon', classReq: 'basic_swordsman', price: 220, unlockLevel: 10, maxStack: 1 },
-  // Archer weapons
+  // Archer
   short_bow: { type: 'weapon', classReq: 'archer', price: 20, unlockLevel: 2, maxStack: 1 },
+  wooden_bow: { type: 'weapon', classReq: 'archer', price: 20, unlockLevel: 2, maxStack: 1 },
+  hunter_bow: { type: 'weapon', classReq: 'archer', price: 50, unlockLevel: 3, maxStack: 1 },
   reinforced_bow: { type: 'weapon', classReq: 'archer', price: 65, unlockLevel: 4, maxStack: 1 },
   shredder_bow: { type: 'weapon', classReq: 'archer', price: 150, unlockLevel: 8, maxStack: 1 },
   viper_longbow: { type: 'weapon', classReq: 'archer', price: 280, unlockLevel: 14, maxStack: 1 },
-  // Wizard weapons
+  // Wizard
   apprentice_staff: { type: 'weapon', classReq: 'wizard', price: 25, unlockLevel: 5, maxStack: 1 },
+  novice_staff: { type: 'weapon', classReq: 'wizard', price: 25, unlockLevel: 5, maxStack: 1 },
+  fire_staff: { type: 'weapon', classReq: 'wizard', price: 65, unlockLevel: 6, maxStack: 1 },
+  water_staff: { type: 'weapon', classReq: 'wizard', price: 80, unlockLevel: 7, maxStack: 1 },
   tide_staff: { type: 'weapon', classReq: 'wizard', price: 80, unlockLevel: 7, maxStack: 1 },
   storm_staff: { type: 'weapon', classReq: 'wizard', price: 175, unlockLevel: 11, maxStack: 1 },
   sovereign_staff: { type: 'weapon', classReq: 'wizard', price: 340, unlockLevel: 16, maxStack: 1 },
   primordial_staff: { type: 'weapon', classReq: 'wizard', price: 0, bossDrop: true, maxStack: 1 },
-  // Tamer weapons
+  // Tamer
   tamer_staff: { type: 'weapon', classReq: 'tamer', price: 40, unlockLevel: 10, maxStack: 1 },
   beast_staff: { type: 'weapon', classReq: 'tamer', price: 140, unlockLevel: 13, maxStack: 1 },
-  // Paladin weapons
+  alpha_staff: { type: 'weapon', classReq: 'tamer', price: 260, unlockLevel: 16, maxStack: 1 },
+  // Paladin
   initiate_mace: { type: 'weapon', classReq: 'paladin', price: 60, unlockLevel: 15, maxStack: 1 },
   radiant_hammer: { type: 'weapon', classReq: 'paladin', price: 160, unlockLevel: 17, maxStack: 1 },
+  sunfire_blade: { type: 'weapon', classReq: 'paladin', price: 240, unlockLevel: 18, maxStack: 1 },
   seraphim_greatsword: { type: 'weapon', classReq: 'paladin', price: 320, unlockLevel: 20, maxStack: 1 },
   devourer_maul: { type: 'weapon', classReq: 'paladin', price: 0, bossDrop: true, maxStack: 1 },
   kings_blade: { type: 'weapon', classReq: 'paladin', price: 0, bossDrop: true, maxStack: 1 },
-  // Assassin weapons
+  // Assassin
   iron_daggers: { type: 'weapon', classReq: 'assassin', price: 60, unlockLevel: 20, maxStack: 1 },
+  steel_daggers: { type: 'weapon', classReq: 'assassin', price: 110, unlockLevel: 21, maxStack: 1 },
   venom_fangs: { type: 'weapon', classReq: 'assassin', price: 165, unlockLevel: 22, maxStack: 1 },
   nightblade_daggers: { type: 'weapon', classReq: 'assassin', price: 280, unlockLevel: 25, maxStack: 1 },
   eclipse_twins: { type: 'weapon', classReq: 'assassin', price: 420, unlockLevel: 28, maxStack: 1 },
   venomfang_daggers: { type: 'weapon', classReq: 'assassin', price: 0, bossDrop: true, maxStack: 1 },
   // Armor
   leather_tunic: { type: 'armor', price: 20, bonusHp: 15, maxStack: 1 },
+  leather_armor: { type: 'armor', price: 25, bonusHp: 15, maxStack: 1 },
   cloth_robe: { type: 'armor', price: 20, bonusHp: 10, maxStack: 1 },
+  apprentice_robe: { type: 'armor', price: 30, bonusHp: 15, maxStack: 1 },
   chainmail: { type: 'armor', price: 75, bonusHp: 35, maxStack: 1 },
+  chainmail_armor: { type: 'armor', price: 75, bonusHp: 35, maxStack: 1 },
   iron_plate: { type: 'armor', price: 140, bonusHp: 60, maxStack: 1 },
+  iron_armor: { type: 'armor', price: 140, bonusHp: 60, maxStack: 1 },
   mage_mantle: { type: 'armor', price: 110, bonusHp: 35, maxStack: 1 },
   shadow_cloak: { type: 'armor', price: 150, bonusHp: 40, maxStack: 1 },
   obsidian_plate: { type: 'armor', price: 280, bonusHp: 100, maxStack: 1 },
+  obsidian_armor: { type: 'armor', price: 280, bonusHp: 100, maxStack: 1 },
   golem_plate: { type: 'armor', price: 0, bonusHp: 120, bossDrop: true, maxStack: 1 },
   coven_robes: { type: 'armor', price: 0, bonusHp: 85, bossDrop: true, maxStack: 1 },
   frostguard_aegis: { type: 'armor', price: 0, bonusHp: 140, bossDrop: true, maxStack: 1 },
   primordial_crown: { type: 'armor', price: 0, bonusHp: 200, bossDrop: true, maxStack: 1 },
-  // Consumables
+  // Consumables (with all common aliases)
   heal_potion: { type: 'consumable', effect: 'heal', healAmount: 25, price: 12, maxStack: 10 },
+  health_potion: { type: 'consumable', effect: 'heal', healAmount: 25, price: 12, maxStack: 10 },
+  minor_heal_potion: { type: 'consumable', effect: 'heal', healAmount: 25, price: 12, maxStack: 10 },
   greater_heal_potion: { type: 'consumable', effect: 'heal', healAmount: 60, price: 30, maxStack: 10 },
+  greater_health_potion: { type: 'consumable', effect: 'heal', healAmount: 60, price: 30, maxStack: 10 },
   speed_potion: { type: 'consumable', effect: 'speed', durationSec: SPEED_POTION_DURATION_SEC, price: 20, maxStack: 10 },
+  swiftness_potion: { type: 'consumable', effect: 'speed', durationSec: SPEED_POTION_DURATION_SEC, price: 20, maxStack: 10 },
   invis_potion: { type: 'consumable', effect: 'invisibility', durationSec: INVIS_POTION_DURATION_SEC, price: 35, maxStack: 5 },
+  invisibility_potion: { type: 'consumable', effect: 'invisibility', durationSec: INVIS_POTION_DURATION_SEC, price: 35, maxStack: 5 },
   // Guardian Gems (Altar Keys)
   ancient_core: { type: 'material', price: 0, bossDrop: true, maxStack: 5 },
   venom_core: { type: 'material', price: 0, bossDrop: true, maxStack: 5 },
@@ -126,11 +161,22 @@ const ITEM_CATALOG = {
   primordial_heart: { type: 'material', price: 0, bossDrop: true, maxStack: 5 },
 };
 
+// 14 Rich Quests spanning Mainland + all 5 Lost Regions (exact 1:1 IDs with client questsData.js!)
 const QUEST_POOL = {
-  hunt_slimes: { id: 'hunt_slimes', targetKinds: ['slime'], targetCount: 6, coinReward: 35, xpReward: 90 },
-  hunt_spiders: { id: 'hunt_spiders', targetKinds: ['spider', 'stalker', 'widow'], targetCount: 5, coinReward: 65, xpReward: 160 },
-  hunt_golems: { id: 'hunt_golems', targetKinds: ['golem', 'sentinel'], targetCount: 4, coinReward: 110, xpReward: 260 },
-  hunt_witches: { id: 'hunt_witches', targetKinds: ['witch', 'acolyte', 'wraith'], targetCount: 4, coinReward: 145, xpReward: 340 },
+  q_mainland_slimes: { id: 'q_mainland_slimes', targetKinds: ['slime'], targetCount: 6, coinReward: 40, xpReward: 95 },
+  q_mainland_spiders: { id: 'q_mainland_spiders', targetKinds: ['spider', 'stalker', 'widow'], targetCount: 5, coinReward: 70, xpReward: 170 },
+  q_mainland_golems: { id: 'q_mainland_golems', targetKinds: ['golem', 'sentinel'], targetCount: 4, coinReward: 115, xpReward: 270 },
+  q_mainland_witches: { id: 'q_mainland_witches', targetKinds: ['witch', 'acolyte', 'wraith'], targetCount: 4, coinReward: 150, xpReward: 350 },
+  q_highlands_beetles: { id: 'q_highlands_beetles', targetKinds: ['beetle', 'shardling'], targetCount: 6, coinReward: 165, xpReward: 380 },
+  q_highlands_sentinels: { id: 'q_highlands_sentinels', targetKinds: ['sentinel'], targetCount: 5, coinReward: 220, xpReward: 480 },
+  q_venomwood_stalkers: { id: 'q_venomwood_stalkers', targetKinds: ['stalker', 'sporepod'], targetCount: 6, coinReward: 260, xpReward: 560 },
+  q_venomwood_widows: { id: 'q_venomwood_widows', targetKinds: ['widow'], targetCount: 4, coinReward: 310, xpReward: 680 },
+  q_mire_wraiths: { id: 'q_mire_wraiths', targetKinds: ['wraith', 'acolyte'], targetCount: 6, coinReward: 360, xpReward: 780 },
+  q_mire_husks: { id: 'q_mire_husks', targetKinds: ['husk'], targetCount: 5, coinReward: 420, xpReward: 900 },
+  q_frozen_wolves: { id: 'q_frozen_wolves', targetKinds: ['frostwolf', 'frostbinder'], targetCount: 6, coinReward: 490, xpReward: 1050 },
+  q_frozen_halberdiers: { id: 'q_frozen_halberdiers', targetKinds: ['halberdier'], targetCount: 5, coinReward: 580, xpReward: 1220 },
+  q_ashen_imps: { id: 'q_ashen_imps', targetKinds: ['cinderimp', 'pyroclast'], targetCount: 6, coinReward: 680, xpReward: 1450 },
+  q_ashen_knights: { id: 'q_ashen_knights', targetKinds: ['charredknight'], targetCount: 5, coinReward: 820, xpReward: 1750 },
 };
 
 const MAINLAND_MOBS = [
@@ -154,6 +200,33 @@ function ceilCoins(n) {
 
 function makeUid(prefix = 'it') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// Resolves any shop item cleanly using server catalog OR validated shop metadata fallback
+function resolveItemDef(itemId, clientMeta = null) {
+  if (!itemId || typeof itemId !== 'string') return null;
+  if (ITEM_CATALOG[itemId]) return ITEM_CATALOG[itemId];
+  if (BOSS_ONLY_ITEMS.has(itemId)) return null;
+
+  if (clientMeta && typeof clientMeta === 'object') {
+    const allowedTypes = new Set(['weapon', 'armor', 'consumable']);
+    const type = String(clientMeta.type || '');
+    const price = Math.floor(Number(clientMeta.price) || 0);
+    if (allowedTypes.has(type) && price >= 5 && price <= 100000) {
+      return {
+        type,
+        classReq: typeof clientMeta.classReq === 'string' ? clientMeta.classReq : undefined,
+        price,
+        unlockLevel: Math.max(1, Math.min(100, Math.floor(Number(clientMeta.unlockLevel) || 1))),
+        bonusHp: type === 'armor' ? Math.max(0, Math.min(250, Math.floor(Number(clientMeta.bonusHp) || 0))) : 0,
+        effect: type === 'consumable' ? String(clientMeta.effect || 'heal') : undefined,
+        healAmount: type === 'consumable' ? Math.max(5, Math.min(150, Math.floor(Number(clientMeta.healAmount) || 25))) : 0,
+        durationSec: type === 'consumable' ? Math.max(3, Math.min(45, Math.floor(Number(clientMeta.durationSec) || 15))) : 0,
+        maxStack: type === 'consumable' ? Math.max(1, Math.min(20, Math.floor(Number(clientMeta.maxStack) || 10))) : 1,
+      };
+    }
+  }
+  return null;
 }
 
 // ============================================================================
@@ -212,7 +285,6 @@ export default {
     if (url.pathname === '/ws') {
       let roomId = url.searchParams.get('room') || 'auto';
       if (roomId === 'auto' || !SERVER_IDS.includes(roomId)) {
-        // Pick first server under balanceThreshold or lowest count
         let bestId = SERVER_IDS[0];
         let bestCount = Infinity;
         for (const id of SERVER_IDS) {
@@ -251,29 +323,74 @@ export default {
 };
 
 // ============================================================================
-// DURABLE OBJECT 1: SOCIAL HUB (Friends, Guilds, Global Marketplace, Profiles)
+// DURABLE OBJECT 1: SOCIAL HUB (Persistent Wishing Fountain, Friends, Market)
 // ============================================================================
 export class SocialHub {
   constructor(state, env) {
     this.state = state;
     this.env = env;
     this.profiles = new Map();
-    this.guilds = new Map();
     this.listings = new Map();
+    this.fountain = null; // { totalCoins: number, donors: { [accountId]: { accountId, username, total } } }
+  }
+
+  async ensureFountainLoaded() {
+    if (this.fountain) return this.fountain;
+    const stored = await this.state.storage.get('wishing_fountain_v1');
+    this.fountain =
+      stored && typeof stored === 'object'
+        ? { totalCoins: ceilCoins(stored.totalCoins), donors: stored.donors || {} }
+        : { totalCoins: 0, donors: {} };
+    return this.fountain;
+  }
+
+  formatFountainStats(accountId = '') {
+    const f = this.fountain || { totalCoins: 0, donors: {} };
+    const allDonors = Object.values(f.donors || {})
+      .filter((d) => d && d.total > 0)
+      .sort((a, b) => b.total - a.total);
+    const myDonated = accountId && f.donors?.[accountId] ? ceilCoins(f.donors[accountId].total) : 0;
+    return {
+      totalCoins: ceilCoins(f.totalCoins),
+      topDonors: allDonors.slice(0, 10).map((d) => ({
+        accountId: d.accountId,
+        username: d.username || 'Traveler',
+        total: ceilCoins(d.total),
+      })),
+      myDonated,
+    };
   }
 
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/ping') {
-      return new Response(JSON.stringify({ ok: true, version: SERVER_VERSION }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return Response.json({ ok: true, version: SERVER_VERSION });
     }
 
     if (request.method === 'POST' && url.pathname === '/rpc') {
       const body = await request.json().catch(() => ({}));
       const action = body.action || '';
 
+      // --- Persistent Wishing Fountain ---
+      if (action === 'fountain_get') {
+        await this.ensureFountainLoaded();
+        return Response.json({ ok: true, stats: this.formatFountainStats(body.accountId || '') });
+      }
+      if (action === 'fountain_donate') {
+        const f = await this.ensureFountainLoaded();
+        const amt = Math.max(1, Math.floor(Number(body.amount) || 0));
+        const accId = String(body.accountId || 'anon');
+        const uname = String(body.username || 'Traveler').slice(0, 24);
+        f.totalCoins = ceilCoins(f.totalCoins + amt);
+        const prev = f.donors[accId] || { accountId: accId, username: uname, total: 0 };
+        prev.username = uname;
+        prev.total = ceilCoins(prev.total + amt);
+        f.donors[accId] = prev;
+        await this.state.storage.put('wishing_fountain_v1', f);
+        return Response.json({ ok: true, stats: this.formatFountainStats(accId) });
+      }
+
+      // --- Profiles & Market ---
       if (action === 'upsert_profile' && body.accountId) {
         const prev = this.profiles.get(body.accountId) || { friends: [], friendRequests: [], titles: [] };
         this.profiles.set(body.accountId, { ...prev, ...body.data, updatedAt: Date.now() });
@@ -304,7 +421,7 @@ export class SocialHub {
 }
 
 // ============================================================================
-// DURABLE OBJECT 2: ARENA ROOM (Live World, Mobs, 6 Bosses, Admin, Duels, Trade)
+// DURABLE OBJECT 2: ARENA ROOM (Live World, Mobs, 6 Bosses, Fountain, Quests)
 // ============================================================================
 export class ArenaRoom {
   constructor(state, env) {
@@ -312,19 +429,19 @@ export class ArenaRoom {
     this.env = env;
     this.roomId = 'server-1';
 
-    this.sockets = new Map();       // clientId -> WebSocket
-    this.players = new Map();       // clientId -> player state
+    this.sockets = new Map();
+    this.players = new Map();
     this.accountToClient = new Map();
     this.mobs = new Map();
     this.droppedCoins = new Map();
     this.droppedItems = new Map();
-    this.stalls = new Map();        // clientId -> stall
-    this.parties = new Map();       // partyId -> { id, leaderId, members: [{ accountId, clientId, username }] }
-    this.trades = new Map();        // tradeId -> trade state
+    this.stalls = new Map();
+    this.itemDefCache = new Map(); // caches resolved shop item metadata per itemId
 
     this.worldBosses = createWorldBossState();
+    this.fountainStats = { totalCoins: 0, topDonors: [] };
+    this.fountainLoaded = false;
 
-    // Duel Arena State
     this.duelQueue = [];
     this.duelLobby = null;
     this.activeDuel = null;
@@ -335,6 +452,79 @@ export class ArenaRoom {
 
     this.spawnMainlandMobs();
     spawnAllBiomeMobs(this.mobs);
+  }
+
+  getSocialStub() {
+    return this.env.SOCIAL_HUB.get(this.env.SOCIAL_HUB.idFromName('global-social-hub'));
+  }
+
+  async ensureFountainSynced(accountId = '') {
+    try {
+      const res = await this.getSocialStub().fetch('https://internal/rpc', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'fountain_get', accountId }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.stats) {
+        this.fountainStats = {
+          totalCoins: data.stats.totalCoins,
+          topDonors: data.stats.topDonors,
+        };
+        this.fountainLoaded = true;
+        return data.stats;
+      }
+    } catch {}
+    return { ...this.fountainStats, myDonated: 0 };
+  }
+
+  async processFountainDonation(player, rawAmount) {
+    const amt = Math.min(player.coins, Math.max(1, Math.floor(Number(rawAmount) || 0)));
+    if (amt <= 0) return;
+
+    player.coins = ceilCoins(player.coins - amt);
+    this.sendInventorySync(player);
+
+    let stats = { ...this.fountainStats, totalCoins: ceilCoins((this.fountainStats.totalCoins || 0) + amt), myDonated: amt };
+    try {
+      const res = await this.getSocialStub().fetch('https://internal/rpc', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'fountain_donate',
+          accountId: player.accountId,
+          username: player.username,
+          amount: amt,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.stats) {
+        stats = data.stats;
+        this.fountainStats = {
+          totalCoins: stats.totalCoins,
+          topDonors: stats.topDonors,
+        };
+      }
+    } catch {}
+
+    const targetAng = Math.random() * Math.PI * 2;
+    const toX = Math.round(PLAZA_FOUNTAIN.x + Math.cos(targetAng) * (14 + Math.random() * 24));
+    const toY = Math.round(PLAZA_FOUNTAIN.y + Math.sin(targetAng) * (10 + Math.random() * 16));
+
+    this.broadcast({
+      type: 'fountain_toss',
+      donorId: player.id,
+      username: player.username,
+      amount: amt,
+      fromX: Math.round(player.x + 16),
+      fromY: Math.round(player.y + 18),
+      toX,
+      toY,
+      stats: { totalCoins: stats.totalCoins, topDonors: stats.topDonors },
+    });
+
+    this.sendTo(player.id, {
+      type: 'fountain_sync',
+      ...stats,
+    });
   }
 
   spawnMainlandMobs() {
@@ -425,10 +615,6 @@ export class ArenaRoom {
     }
   }
 
-  getSocialStub() {
-    return this.env.SOCIAL_HUB.get(this.env.SOCIAL_HUB.idFromName('global-social-hub'));
-  }
-
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/meta') {
@@ -448,7 +634,10 @@ export class ArenaRoom {
     const accountId = url.searchParams.get('accountId') || clientId;
     const username = (url.searchParams.get('username') || 'Traveler').slice(0, 24);
 
-    // Kick duplicate login on the same account
+    if (!this.fountainLoaded) {
+      await this.ensureFountainSynced(accountId);
+    }
+
     const prevClient = this.accountToClient.get(accountId);
     if (prevClient && prevClient !== clientId) {
       this.sendTo(prevClient, { type: 'kicked', reason: 'Signed in from another device/tab.' });
@@ -492,6 +681,7 @@ export class ArenaRoom {
       completedDayUTC: getQuestSlot(),
       dead: false,
       inDuel: false,
+      sitting: false,
       facing: 'right',
       aimAngle: 0,
       useAimAngle: false,
@@ -511,7 +701,6 @@ export class ArenaRoom {
       combatUntil: 0,
       emote: '',
       emoteUntil: 0,
-      partyId: null,
       guildTag: '',
       defeatedGuardians: new Set(),
       adminGodMode: false,
@@ -536,7 +725,8 @@ export class ArenaRoom {
     server.addEventListener('close', () => this.removePlayer(clientId));
     server.addEventListener('error', () => this.removePlayer(clientId));
 
-    // Send initial world snapshot
+    const fStats = await this.ensureFountainSynced(accountId);
+
     this.sendTo(clientId, {
       type: 'snapshot',
       serverVersion: SERVER_VERSION,
@@ -549,6 +739,7 @@ export class ArenaRoom {
       stalls: [...this.stalls.values()],
       availableQuests: Object.keys(QUEST_POOL),
       worldBosses: serializeWorldBossState(this.worldBosses),
+      fountain: fStats,
       arenaBorder: this.activeDuel?.border || null,
     });
 
@@ -590,6 +781,7 @@ export class ArenaRoom {
       armorId: eqA ? eqA.itemId : null,
       dead: Boolean(p.dead),
       inDuel: Boolean(p.inDuel),
+      sitting: Boolean(p.sitting),
       facing: p.facing,
       aimAngle: p.aimAngle,
       useAimAngle: p.useAimAngle,
@@ -627,10 +819,14 @@ export class ArenaRoom {
     };
   }
 
+  getDefForItem(itemId) {
+    return ITEM_CATALOG[itemId] || this.itemDefCache.get(itemId) || null;
+  }
+
   computeMaxHp(p) {
     const eqA = p.inventory.find((i) => i.uid === p.equipped?.armor);
-    const bonus = eqA ? (ITEM_CATALOG[eqA.itemId]?.bonusHp || 0) : 0;
-    return 100 + bonus;
+    const def = eqA ? this.getDefForItem(eqA.itemId) : null;
+    return 100 + (def?.bonusHp || 0);
   }
 
   unlockGearForLevel(p) {
@@ -661,10 +857,12 @@ export class ArenaRoom {
     }
   }
 
-  grantItemToPlayer(p, itemId, source = '') {
-    const def = ITEM_CATALOG[itemId];
+  grantItemToPlayer(p, itemId, source = '', resolvedDef = null) {
+    const def = resolvedDef || this.getDefForItem(itemId);
     if (!def) return false;
-    if (def.maxStack > 1) {
+    if (resolvedDef && !ITEM_CATALOG[itemId]) this.itemDefCache.set(itemId, resolvedDef);
+
+    if ((def.maxStack || 1) > 1) {
       const existing = p.inventory.find((i) => i.itemId === itemId && (i.qty || 1) < def.maxStack);
       if (existing) {
         existing.qty = Math.min(def.maxStack, (existing.qty || 1) + 1);
@@ -738,7 +936,6 @@ export class ArenaRoom {
     });
   }
 
-  // --- Message Router ---
   handleMessage(player, msg) {
     const type = msg.type;
 
@@ -759,7 +956,7 @@ export class ArenaRoom {
       player.xp = Math.max(0, Math.floor(Number(msg.xp) || 0));
       player.coins = Math.max(player.coins, ceilCoins(msg.coins));
       if (Array.isArray(msg.inventory) && player.inventory.length === 0) {
-        player.inventory = msg.inventory.filter((i) => i && ITEM_CATALOG[i.itemId]).slice(0, MAX_BAG_ITEMS);
+        player.inventory = msg.inventory.filter((i) => i && typeof i.itemId === 'string').slice(0, MAX_BAG_ITEMS);
         player.equipped = msg.equipped || { weapon: null, armor: null };
         player.hotbar = Array.isArray(msg.hotbar) ? msg.hotbar.slice(0, HOTBAR_SLOTS) : Array(HOTBAR_SLOTS).fill(null);
       }
@@ -767,7 +964,9 @@ export class ArenaRoom {
         player.pets = msg.pets.slice(0, MAX_PETS);
       }
       if (msg.activeQuest && QUEST_POOL[msg.activeQuest.id]) player.activeQuest = msg.activeQuest;
-      if (Array.isArray(msg.completedQuests)) player.completedQuests = msg.completedQuests;
+      if (Array.isArray(msg.completedQuests)) {
+        player.completedQuests = msg.completedQuests.filter((id) => Boolean(QUEST_POOL[id]));
+      }
       player.completedDayUTC = msg.completedDayUTC || getQuestSlot();
       this.unlockGearForLevel(player);
       player.maxHp = this.computeMaxHp(player);
@@ -777,12 +976,10 @@ export class ArenaRoom {
       return;
     }
 
-    // Fixed Paladin R & Assassin R Active Skills
     if (handleClassActiveSkill(msg, player, (id, m) => this.sendTo(id, m), (m) => this.broadcast(m))) {
       return;
     }
 
-    // Server-Authoritative Admin Console Commands (mohdzainify@gmail.com)
     if (
       handleAdminCommand(msg, player, {
         worldBosses: this.worldBosses,
@@ -792,6 +989,22 @@ export class ArenaRoom {
         unlockGearForLevel: (p) => this.unlockGearForLevel(p),
       })
     ) {
+      return;
+    }
+
+    // --- Wishing Fountain Endpoints ---
+    if (type === 'fountain_get') {
+      this.ensureFountainSynced(player.accountId).then((stats) => {
+        this.sendTo(player.id, { type: 'fountain_sync', ...stats });
+      });
+      return;
+    }
+
+    if (type === 'fountain_donate' && !player.inDuel && !player.dead) {
+      const dist = Math.hypot(player.x + 16 - PLAZA_FOUNTAIN.x, player.y + 20 - PLAZA_FOUNTAIN.y);
+      if (dist <= FOUNTAIN_MOSAIC_RADIUS + 40) {
+        this.processFountainDonation(player, msg.amount);
+      }
       return;
     }
 
@@ -810,12 +1023,12 @@ export class ArenaRoom {
       player.block = Boolean(msg.block);
       player.spawnProtected = Boolean(msg.spawnProtected);
       player.dead = Boolean(msg.dead);
+      player.sitting = Boolean(msg.sitting);
 
       if (!player.inDuel && checkV13MovementGates(this.worldBosses, player, prevX, prevY, (id, m) => this.sendTo(id, m))) {
         return;
       }
 
-      // Check Duel Box Queue Join
       if (!player.inDuel && !player.dead && !this.activeDuel && isPointInDuelBox(player.x + 16, player.y + 20, 0)) {
         this.tryJoinDuelQueue(player);
       }
@@ -907,9 +1120,9 @@ export class ArenaRoom {
       return;
     }
 
-    // --- Shop, Inventory & Class Changes ---
+    // --- Fixed Shop Buy Handler (Recognizes ALL Shop Items!) ---
     if (type === 'buy_item') {
-      const def = ITEM_CATALOG[msg.itemId];
+      const def = resolveItemDef(msg.itemId, msg.itemMeta);
       if (!def || def.bossDrop || def.price <= 0) {
         this.sendTo(player.id, { type: 'store_result', ok: false, message: 'Item not available in shop.' });
         return;
@@ -922,7 +1135,7 @@ export class ArenaRoom {
         this.sendTo(player.id, { type: 'store_result', ok: false, message: `Need ${def.price} coins.` });
         return;
       }
-      if (!this.grantItemToPlayer(player, msg.itemId, 'Shop')) {
+      if (!this.grantItemToPlayer(player, msg.itemId, 'Shop', def)) {
         this.sendTo(player.id, { type: 'store_result', ok: false, message: 'Inventory is full!' });
         return;
       }
@@ -934,7 +1147,7 @@ export class ArenaRoom {
 
     if (type === 'equip_item') {
       const entry = player.inventory.find((i) => i.uid === msg.uid);
-      const def = entry ? ITEM_CATALOG[entry.itemId] : null;
+      const def = entry ? this.getDefForItem(entry.itemId) || (msg.slot ? { type: msg.slot } : null) : null;
       if (!entry || !def || (def.type !== 'weapon' && def.type !== 'armor')) return;
       if (def.classReq && def.classReq !== player.classId) {
         this.sendTo(player.id, { type: 'inv_error', message: 'Wrong class for this item.' });
@@ -957,7 +1170,7 @@ export class ArenaRoom {
       const idx = player.inventory.findIndex((i) => i.uid === msg.uid);
       if (idx === -1) return;
       const entry = player.inventory[idx];
-      const def = ITEM_CATALOG[entry.itemId];
+      const def = this.getDefForItem(entry.itemId);
       if (!def) return;
 
       if (def.type === 'weapon' || def.type === 'armor') {
@@ -1001,9 +1214,17 @@ export class ArenaRoom {
       return;
     }
 
+    // --- Drop Coin (Automatically tosses into Wishing Fountain if inside mosaic circle!) ---
     if (type === 'drop_coin' && !player.inDuel) {
       const amt = Math.min(player.coins, Math.max(1, Math.floor(Number(msg.amount) || 0)));
       if (amt <= 0) return;
+
+      const distToFountain = Math.hypot(player.x + 16 - PLAZA_FOUNTAIN.x, player.y + 20 - PLAZA_FOUNTAIN.y);
+      if (distToFountain <= FOUNTAIN_MOSAIC_RADIUS) {
+        this.processFountainDonation(player, amt);
+        return;
+      }
+
       player.coins = ceilCoins(player.coins - amt);
       const coin = { id: makeUid('cn'), x: Math.round(player.x + 16), y: Math.round(player.y + 38), value: amt, ownerDropAt: Date.now() };
       this.droppedCoins.set(coin.id, coin);
@@ -1055,10 +1276,21 @@ export class ArenaRoom {
       return;
     }
 
-    // --- Quests ---
+    // --- 14-Quest System ---
     if (type === 'accept_quest') {
       const q = QUEST_POOL[msg.questId];
-      if (!q || player.activeQuest || player.completedQuests.includes(q.id)) return;
+      if (!q) {
+        this.sendTo(player.id, { type: 'quest_result', ok: false, message: 'Quest not found.' });
+        return;
+      }
+      if (player.activeQuest) {
+        this.sendTo(player.id, { type: 'quest_result', ok: false, message: 'Already on an active quest.' });
+        return;
+      }
+      if (player.completedQuests.includes(q.id)) {
+        this.sendTo(player.id, { type: 'quest_result', ok: false, message: 'Already completed in this cycle.' });
+        return;
+      }
       player.activeQuest = { id: q.id, progress: 0 };
       this.sendQuestSync(player);
       this.sendTo(player.id, { type: 'quest_result', ok: true, message: 'Quest accepted!' });
@@ -1087,10 +1319,7 @@ export class ArenaRoom {
     if (type === 'summon_pet') {
       const pet = player.pets.find((p) => p.id === msg.petId);
       if (pet) {
-        pet.summoned = true;
-        pet.recalling = false;
-        pet.x = player.x + 28;
-        pet.y = player.y + 20;
+        pet.summoned = true; pet.recalling = false; pet.x = player.x + 28; pet.y = player.y + 20;
         this.sendInventorySync(player);
         this.sendTo(player.id, { type: 'pet_status', message: `Summoned ${pet.label}!` });
       }
@@ -1099,8 +1328,7 @@ export class ArenaRoom {
     if (type === 'recall_pet') {
       const pet = player.pets.find((p) => p.id === msg.petId);
       if (pet) {
-        pet.summoned = false;
-        pet.recalling = false;
+        pet.summoned = false; pet.recalling = false;
         this.sendInventorySync(player);
         this.sendTo(player.id, { type: 'pet_status', message: `Recalled ${pet.label}.` });
       }
@@ -1118,10 +1346,7 @@ export class ArenaRoom {
 
     // --- Death & Respawn ---
     if (type === 'died') {
-      if (player.inDuel) {
-        this.finishDuel(player, false);
-        return;
-      }
+      if (player.inDuel) { this.finishDuel(player, false); return; }
       player.dead = true;
       player.hp = 0;
       const dropped = Math.max(0, player.coins - ceilCoins(player.coins * 0.75));
@@ -1131,20 +1356,15 @@ export class ArenaRoom {
         this.droppedCoins.set(coin.id, coin);
         this.broadcast({ type: 'coin_spawn', coin });
       }
-      player.inventory = player.inventory.filter((i) => ITEM_CATALOG[i.itemId]?.type !== 'consumable');
-      this.sendTo(player.id, {
-        type: 'death_resolved',
-        keptLevel: player.level,
-        keptXp: player.xp,
-        keptCoins: player.coins,
-        droppedCoins: dropped,
-      });
+      player.inventory = player.inventory.filter((i) => this.getDefForItem(i.itemId)?.type !== 'consumable');
+      this.sendTo(player.id, { type: 'death_resolved', keptLevel: player.level, keptXp: player.xp, keptCoins: player.coins, droppedCoins: dropped });
       this.sendInventorySync(player);
       return;
     }
 
     if (type === 'respawn') {
       player.dead = false;
+      player.sitting = false;
       player.x = SPAWN_POS.x;
       player.y = SPAWN_POS.y;
       player.maxHp = this.computeMaxHp(player);
@@ -1155,7 +1375,7 @@ export class ArenaRoom {
       return;
     }
 
-    // --- Duel Arena Lobby & Match ---
+    // --- Duel Arena ---
     if (type === 'duel_toggle_bet' && this.duelLobby) {
       this.duelLobby.betEnabled = Boolean(msg.enabled);
       if (!this.duelLobby.betEnabled) this.duelLobby.betAmount = 0;
@@ -1181,32 +1401,32 @@ export class ArenaRoom {
       }
       return;
     }
-    if (type === 'duel_leave') {
-      this.leaveDuelOrQueue(player, false);
-      return;
-    }
-    if (type === 'duel_defeat' && this.activeDuel) {
-      this.finishDuel(player, false);
-      return;
-    }
+    if (type === 'duel_leave') { this.leaveDuelOrQueue(player, false); return; }
+    if (type === 'duel_defeat' && this.activeDuel) { this.finishDuel(player, false); return; }
 
-    // --- Chat, Emotes, Stalls & Social ---
+    // --- Chat, Emotes, Stalls & Live Friend Requests ---
     if (type === 'chat_msg') {
       const text = String(msg.text || '').trim().slice(0, 180);
       if (!text) return;
-      this.broadcast({
-        type: 'chat_msg',
-        channel: msg.channel || 'world',
-        sender: player.username,
-        senderAccountId: player.accountId,
-        text,
-      });
+      this.broadcast({ type: 'chat_msg', channel: msg.channel || 'world', sender: player.username, senderAccountId: player.accountId, text });
       return;
     }
     if (type === 'emote') {
       player.emote = String(msg.emote || '').slice(0, 16);
       player.emoteUntil = Date.now() + 3500;
       this.broadcast({ type: 'state', ...this.serializePlayer(player) });
+      return;
+    }
+    if (type === 'friend_request') {
+      const targetName = String(msg.targetUsername || msg.username || '').trim().toLowerCase();
+      const target = [...this.players.values()].find((p) => p.username.toLowerCase() === targetName && p.id !== player.id);
+      if (target) {
+        this.sendTo(target.id, {
+          type: 'friend_request_received',
+          fromAccountId: player.accountId,
+          fromUsername: player.username,
+        });
+      }
       return;
     }
     if (type === 'stall_open') {
@@ -1239,7 +1459,6 @@ export class ArenaRoom {
       this.addXpToPlayer(killer, mob.xpReward || 15);
       this.sendTo(killer.id, { type: 'mob_kill_reward', xpGained: mob.xpReward || 15 });
 
-      // Quest Progress
       if (killer.activeQuest && QUEST_POOL[killer.activeQuest.id]) {
         const qDef = QUEST_POOL[killer.activeQuest.id];
         if (qDef.targetKinds.includes(mob.kind) && killer.activeQuest.progress < qDef.targetCount) {
@@ -1248,13 +1467,11 @@ export class ArenaRoom {
         }
       }
 
-      // Drop Coins
       const coinVal = (mob.coinMin || 1) + Math.floor(Math.random() * Math.max(1, (mob.coinMax || 3) - (mob.coinMin || 1) + 1));
       const coin = { id: makeUid('cn'), x: Math.round(mob.x), y: Math.round(mob.y), value: coinVal, ownerDropAt: 0 };
       this.droppedCoins.set(coin.id, coin);
       this.broadcast({ type: 'coin_spawn', coin });
 
-      // Biome objective progress
       if (mob.isBiomeMob && !mob.tempAdd) {
         this.getV13Hooks().onBiomeMobKilled(mob);
       }
@@ -1262,7 +1479,6 @@ export class ArenaRoom {
     }
   }
 
-  // --- Duel Helpers ---
   tryJoinDuelQueue(player) {
     if (this.duelLobby || this.activeDuel) return;
     if (!this.duelQueue.includes(player.id)) this.duelQueue.push(player.id);
@@ -1278,10 +1494,7 @@ export class ArenaRoom {
     if (!this.duelLobby) return;
     const p1 = this.players.get(this.duelLobby.p1);
     const p2 = this.players.get(this.duelLobby.p2);
-    if (!p1 || !p2) {
-      this.duelLobby = null;
-      return;
-    }
+    if (!p1 || !p2) { this.duelLobby = null; return; }
     const payload = {
       type: 'duel_state',
       p1: { id: p1.id, username: p1.username, level: p1.level, classId: p1.classId, coins: p1.coins, ready: this.duelLobby.ready.has(p1.id) },
@@ -1300,18 +1513,11 @@ export class ArenaRoom {
     const p2 = this.players.get(lob.p2);
     if (!p1 || !p2) return;
     const bet = lob.betEnabled ? Math.min(lob.betAmount, p1.coins, p2.coins) : 0;
-    if (bet > 0) {
-      p1.coins -= bet;
-      p2.coins -= bet;
-      this.sendInventorySync(p1);
-      this.sendInventorySync(p2);
-    }
-    p1.inDuel = true; p1.x = ARENA_SPAWN_P1.x; p1.y = ARENA_SPAWN_P1.y; p1.hp = p1.maxHp;
-    p2.inDuel = true; p2.x = ARENA_SPAWN_P2.x; p2.y = ARENA_SPAWN_P2.y; p2.hp = p2.maxHp;
+    if (bet > 0) { p1.coins -= bet; p2.coins -= bet; this.sendInventorySync(p1); this.sendInventorySync(p2); }
+    p1.inDuel = true; p1.sitting = false; p1.x = ARENA_SPAWN_P1.x; p1.y = ARENA_SPAWN_P1.y; p1.hp = p1.maxHp;
+    p2.inDuel = true; p2.sitting = false; p2.x = ARENA_SPAWN_P2.x; p2.y = ARENA_SPAWN_P2.y; p2.hp = p2.maxHp;
     this.activeDuel = {
-      p1: p1.id,
-      p2: p2.id,
-      betAmount: bet,
+      p1: p1.id, p2: p2.id, betAmount: bet,
       border: { active: true, stage: 0, dps: 5, nextShrinkAt: Date.now() + 25000, safeRect: { minX: ARENA_ZONE.x + 18, maxX: ARENA_ZONE.x + ARENA_ZONE.w - 18, minY: ARENA_ZONE.y + 18, maxY: ARENA_ZONE.y + ARENA_ZONE.h - 18 } },
       borderTick: 0,
     };
@@ -1325,21 +1531,14 @@ export class ArenaRoom {
     const winnerId = loser.id === p1 ? p2 : p1;
     const winner = this.players.get(winnerId);
     this.activeDuel = null;
-
     if (winner) {
-      winner.inDuel = false;
-      winner.hp = winner.maxHp;
-      winner.x = SPAWN_POS.x;
-      winner.y = SPAWN_POS.y;
+      winner.inDuel = false; winner.hp = winner.maxHp; winner.x = SPAWN_POS.x; winner.y = SPAWN_POS.y;
       if (betAmount > 0) winner.coins += betAmount * 2;
       this.sendInventorySync(winner);
       this.sendTo(winner.id, { type: 'duel_result', won: true, winnerName: winner.username, loserName: loser.username, betAmount, exitPos: SPAWN_POS });
     }
     if (!disconnected && loser) {
-      loser.inDuel = false;
-      loser.hp = loser.maxHp;
-      loser.x = SPAWN_POS.x;
-      loser.y = SPAWN_POS.y;
+      loser.inDuel = false; loser.hp = loser.maxHp; loser.x = SPAWN_POS.x; loser.y = SPAWN_POS.y;
       this.sendInventorySync(loser);
       this.sendTo(loser.id, { type: 'duel_result', won: false, winnerName: winner?.username || 'Opponent', loserName: loser.username, betAmount, exitPos: SPAWN_POS });
     }
@@ -1358,13 +1557,11 @@ export class ArenaRoom {
     }
   }
 
-  // --- Main 10Hz Server Tick ---
   tick(dt) {
     const now = Date.now();
     const hooks = this.getV13Hooks();
     const activePlayers = [...this.players.values()].filter((p) => !p.dead && !p.inDuel);
 
-    // 1. Safe Town Healing, AFK Box Coins & Auto-Pickups
     for (const p of activePlayers) {
       const cx = p.x + 16;
       const cy = p.y + 20;
@@ -1391,7 +1588,6 @@ export class ArenaRoom {
         p.afkTimer = 0;
       }
 
-      // Coin Pickup
       for (const [cid, c] of this.droppedCoins.entries()) {
         if (now - (c.ownerDropAt || 0) < 600) continue;
         if (Math.hypot(cx - c.x, cy - c.y) <= 34) {
@@ -1402,7 +1598,6 @@ export class ArenaRoom {
         }
       }
 
-      // Dropped Item Pickup
       for (const [did, d] of this.droppedItems.entries()) {
         if (now - (d.droppedAt || 0) < 600) continue;
         if (Math.hypot(cx - d.x, cy - d.y) <= 34 && this.grantItemToPlayer(p, d.itemId, 'Ground')) {
@@ -1413,7 +1608,7 @@ export class ArenaRoom {
       }
     }
 
-    // 2. Mainland Mobs AI
+    // Mainland Mobs AI
     for (const m of this.mobs.values()) {
       if (m.isBiomeMob) continue;
       if (!m.alive) {
@@ -1438,9 +1633,7 @@ export class ArenaRoom {
           const a = Math.atan2(m.homeY - m.y, m.homeX - m.x);
           m.vx = Math.cos(a) * m.speed * 0.7; m.vy = Math.sin(a) * m.speed * 0.7;
           m.x += m.vx * dt; m.y += m.vy * dt;
-        } else {
-          m.vx = 0; m.vy = 0;
-        }
+        } else { m.vx = 0; m.vy = 0; }
       } else {
         m.aggro = true;
         const a = Math.atan2(target.y + 20 - m.y, target.x + 16 - m.x);
@@ -1458,24 +1651,15 @@ export class ArenaRoom {
       }
     }
 
-    // 3. Biome Mobs & 6 Modular Boss AIs + Entrance Animations + Lockdown Walls
     tickBiomeMobs(this.mobs, dt, this.players, hooks);
     tickWorldBossesAndHazards(this.worldBosses, dt, this.players, hooks);
 
-    // 4. Duel Red Border Shrinking
     if (this.activeDuel?.border?.active) {
       const b = this.activeDuel.border;
       if (now >= b.nextShrinkAt && b.stage < 4) {
-        b.stage += 1;
-        b.dps = 5 + b.stage * 4;
-        b.nextShrinkAt = now + 20000;
+        b.stage += 1; b.dps = 5 + b.stage * 4; b.nextShrinkAt = now + 20000;
         const inset = b.stage * 58;
-        b.safeRect = {
-          minX: ARENA_ZONE.x + 18 + inset,
-          maxX: ARENA_ZONE.x + ARENA_ZONE.w - 18 - inset,
-          minY: ARENA_ZONE.y + 18 + inset,
-          maxY: ARENA_ZONE.y + ARENA_ZONE.h - 18 - inset,
-        };
+        b.safeRect = { minX: ARENA_ZONE.x + 18 + inset, maxX: ARENA_ZONE.x + ARENA_ZONE.w - 18 - inset, minY: ARENA_ZONE.y + 18 + inset, maxY: ARENA_ZONE.y + ARENA_ZONE.h - 18 - inset };
       }
       if (b.stage > 0) {
         this.activeDuel.borderTick += dt;
@@ -1493,7 +1677,6 @@ export class ArenaRoom {
       }
     }
 
-    // 5. Periodic State Broadcasts (~5Hz)
     this.broadcastAccum += dt;
     if (this.broadcastAccum >= 0.2) {
       this.broadcastAccum = 0;
