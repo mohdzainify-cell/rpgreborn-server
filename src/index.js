@@ -341,8 +341,25 @@ export class SocialHub {
       stored && typeof stored === 'object'
         ? { totalCoins: ceilCoins(stored.totalCoins), donors: stored.donors || {} }
         : { totalCoins: 0, donors: {} };
+
+    // One-time cleanup of triplleT's test donation
+    const cleaned = await this.state.storage.get('wishing_fountain_cleaned_tripllet_v1');
+    if (!cleaned) {
+      for (const [accId, entry] of Object.entries(this.fountain.donors)) {
+        if (String(entry?.username || '').trim().toLowerCase() === 'tripllet') {
+          delete this.fountain.donors[accId];
+        }
+      }
+      this.fountain.totalCoins = Object.values(this.fountain.donors).reduce(
+        (sum, d) => sum + ceilCoins(d?.total),
+        0
+      );
+      await this.state.storage.put('wishing_fountain_v1', this.fountain);
+      await this.state.storage.put('wishing_fountain_cleaned_tripllet_v1', true);
+    }
     return this.fountain;
   }
+
 
   formatFountainStats(accountId = '') {
     const f = this.fountain || { totalCoins: 0, donors: {} };
